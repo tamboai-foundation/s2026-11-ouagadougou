@@ -25,6 +25,9 @@ object NGomaCore {
         if (ready) return true
         registerAllTModels()
         if (!tmodelerInit("$dbName-$DB_VERSION")) return false
+        Conversation.tms.commit()
+        Message.tms.commit()
+        MessageReaction.tms.commit()
         ready = true
         return true
     }
