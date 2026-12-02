@@ -17,7 +17,7 @@ import kotlin.js.JsName
  */
 object NGomaCore {
     // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
-    const val DB_VERSION = 1
+    const val DB_VERSION = 2
 
     private var ready = false
 
