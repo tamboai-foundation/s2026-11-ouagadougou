@@ -17,7 +17,7 @@ import kotlin.js.JsName
  */
 object NGomaCore {
     // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
-    const val DB_VERSION = 2
+    const val DB_VERSION = 3
 
     private var ready = false
 
@@ -25,9 +25,6 @@ object NGomaCore {
         if (ready) return true
         registerAllTModels()
         if (!tmodelerInit("$dbName-$DB_VERSION")) return false
-        Conversation.tms.commit()
-        Message.tms.commit()
-        MessageReaction.tms.commit()
         ready = true
         return true
     }
