@@ -7,6 +7,13 @@ type NGomaCore = {
   ngomaInit(dbName: string): boolean
   ngomaCreateNote(title: string, content: string): number
   ngomaNoteCount(): number
+  ngomaRegister(name: string, identifier: string, password: string, nowMs: number): string
+  ngomaLogin(identifier: string, password: string): string
+  ngomaRestoreSession(): string
+  ngomaLogout(): void
+  ngomaUsers(): string
+  ngomaUpdateProfile(name: string, bio: string): string
+  ngomaDeleteAccount(): void
 }
 
 let core: NGomaCore | null = null
@@ -24,6 +31,10 @@ export async function startTModeler(): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+export function tmCore(): NGomaCore | null {
+  return core
 }
 
 export function noteCount(): number | null {
