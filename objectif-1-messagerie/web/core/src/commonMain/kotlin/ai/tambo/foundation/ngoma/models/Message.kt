@@ -1,7 +1,6 @@
 package ai.tambo.foundation.ngoma.models
 
 import ai.tambo.tmodeler.field.advanced.BoolField
-import ai.tambo.tmodeler.field.common.IntField
 import ai.tambo.tmodeler.field.common.TextField
 import ai.tambo.tmodeler.model.TModel
 import ai.tambo.tmodeler.model.TMignore
@@ -9,11 +8,11 @@ import ai.tambo.tmodeler.ms.Tms
 
 class Message : TModel<Message>() {
 
-    var conversationId = IntField().default(0)
-    var authorId = IntField().default(0)
+    var conversationId = TextField().default("")
+    var authorId = TextField().default("")
     var text = TextField().default("")
     var time = TextField().default("0")
-    var replyToId = IntField().default(0)
+    var replyToId = TextField().default("")
     var edited = BoolField().default(false)
     var deleted = BoolField().default(false)
     var attachment = TextField().default("")
