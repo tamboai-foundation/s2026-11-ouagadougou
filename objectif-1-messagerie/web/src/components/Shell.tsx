@@ -46,7 +46,7 @@ export default function Shell({ user, onLogout }: { user: User; onLogout: () => 
         )}
         {tab === 'videos' && <VideoFeed />}
         {tab === 'people' && <People onWrite={writeTo} />}
-        {tab === 'profile' && <Profile onLogout={onLogout} onDeleted={onLogout} />}
+        {tab === 'profile' && <Profile user={user} onLogout={onLogout} onDeleted={onLogout} />}
       </div>
     </div>
   )

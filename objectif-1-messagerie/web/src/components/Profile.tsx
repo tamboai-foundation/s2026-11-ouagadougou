@@ -1,29 +1,34 @@
-import { useState } from 'react'
-import { accountBridge, videoBridge, ME } from '../lib/bridge'
+import { useEffect, useState } from 'react'
+import { accountBridge, videoBridge, type User } from '../lib/bridge'
 import { Avatar, useBridge } from './Home'
 import { PostMiniature } from './VideoFeed'
 
 /** Mon profil (M1 SI, module 1) : modifier mon nom et ma description, voir mes vidéos, me déconnecter, supprimer mon compte. */
-export default function Profile({ onLogout, onDeleted }: { onLogout: () => void; onDeleted: () => void }) {
-  const me = useBridge(accountBridge, () => accountBridge.user(ME))
-  const posts = useBridge(videoBridge, () => videoBridge.userPosts(ME))
-  const [name, setName] = useState(me?.name ?? '')
-  const [bio, setBio] = useState(me?.bio ?? '')
+export default function Profile({ user, onLogout, onDeleted }: { user: User; onLogout: () => void; onDeleted: () => void }) {
+  const me = useBridge(accountBridge, () => accountBridge.user(user.id) ?? user)
+  const posts = useBridge(videoBridge, () => videoBridge.userPosts(user.id))
+  const [name, setName] = useState(me.name)
+  const [bio, setBio] = useState(me.bio ?? '')
   const [saved, setSaved] = useState(false)
   const input = 'w-full rounded-xl border border-hairline px-4 py-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand/20'
+
+  useEffect(() => {
+    setName(me.name)
+    setBio(me.bio ?? '')
+  }, [me.id, me.name, me.bio])
 
   function save() {
     accountBridge.updateProfile({ name, bio })
     setSaved(true)
     setTimeout(() => setSaved(false), 1500)
   }
+
   async function remove() {
     if (!window.confirm('Supprimer définitivement votre compte ?')) return
     await accountBridge.deleteAccount()
     onDeleted()
   }
 
-  if (!me) return null
   return (
     <div className="h-full overflow-y-auto">
       <div className="max-w-xl mx-auto p-4 flex flex-col gap-4">
