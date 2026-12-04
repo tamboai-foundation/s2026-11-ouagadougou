@@ -3,13 +3,7 @@
 package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.generated.registerAllTModels
-import ai.tambo.foundation.ngoma.models.Conversation
-import ai.tambo.foundation.ngoma.models.Like
-import ai.tambo.foundation.ngoma.models.Message
-import ai.tambo.foundation.ngoma.models.MessageReaction
 import ai.tambo.foundation.ngoma.models.Note
-import ai.tambo.foundation.ngoma.models.Post
-import ai.tambo.foundation.ngoma.models.PostComment
 import ai.tambo.tmodeler.ms.ext.filter
 import ai.tambo.tmodeler.ms.ext.lazy
 import ai.tambo.tmodeler.tmodelerInit
@@ -31,12 +25,6 @@ object NGomaCore {
         if (ready) return true
         registerAllTModels()
         if (!tmodelerInit("$dbName-$DB_VERSION")) return false
-        Conversation.tms.commit()
-        Message.tms.commit()
-        MessageReaction.tms.commit()
-        Post.tms.commit()
-        PostComment.tms.commit()
-        Like.tms.commit()
         ready = true
         return true
     }
@@ -54,11 +42,7 @@ object NGomaCore {
 
 @JsExport
 @JsName("ngomaInit")
-fun ngomaInit(dbName: String): Boolean = try {
-    NGomaCore.init(dbName)
-} catch (_: Throwable) {
-    false
-}
+fun ngomaInit(dbName: String): Boolean = NGomaCore.init(dbName)
 
 @JsExport
 @JsName("ngomaCreateNote")

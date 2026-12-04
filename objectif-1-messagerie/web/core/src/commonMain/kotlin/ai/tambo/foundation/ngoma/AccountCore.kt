@@ -6,6 +6,7 @@ import ai.tambo.foundation.ngoma.models.Session
 import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.tmodeler.ms.ext.filter
 import ai.tambo.tmodeler.ms.ext.lazy
+import kotlinx.datetime.Clock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,9 +29,15 @@ object AccountCore {
         return h.toString(16)
     }
 
+    private fun idString(u: User): String {
+        val raw = u.id.toString().trim()
+        if (raw.isEmpty() || raw == "{}") return ""
+        return Regex("""\d+""").find(raw)?.value ?: ""
+    }
+
     private fun json(u: User) = JsonObject(
         mapOf(
-            "id" to JsonPrimitive(u.id.toString().toDouble()),
+            "id" to JsonPrimitive(idString(u).toDoubleOrNull() ?: 0.0),
             "name" to JsonPrimitive(u.name_),
             "bio" to JsonPrimitive(u.bio_),
             "joinedAt" to JsonPrimitive(u.joinedAt_.toDoubleOrNull() ?: 0.0),
@@ -38,14 +45,14 @@ object AccountCore {
         )
     ).toString()
 
-    private fun byId(id: String): User? = allUsers().firstOrNull { it.id.toString() == id }
+    private fun byId(id: String): User? = allUsers().firstOrNull { idString(it) == id }
     private fun current(): User? = allSessions().lastOrNull()?.let { byId(it.userId_) }
 
     private fun open(u: User): String {
         allSessions().forEach { it.idelete() }
         val s = Session()
-        s.userId_ = u.id.toString()
-        s.openedAt_ = kotlinx.datetime.Clock.System.now().toEpochMilliseconds().toString()
+        s.userId_ = idString(u)
+        s.openedAt_ = Clock.System.now().toEpochMilliseconds().toString()
         s.isave()
         return json(u)
     }
