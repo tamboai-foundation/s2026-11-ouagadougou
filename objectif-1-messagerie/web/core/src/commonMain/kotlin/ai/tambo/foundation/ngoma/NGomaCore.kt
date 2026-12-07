@@ -1,22 +1,19 @@
-@file:OptIn(ExperimentalJsExport::class)
+﻿@file:OptIn(ExperimentalJsExport::class)
 
 package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.generated.registerAllTModels
 import ai.tambo.foundation.ngoma.models.Note
+import ai.tambo.tmodeler.ms.ext.create
 import ai.tambo.tmodeler.ms.ext.filter
 import ai.tambo.tmodeler.ms.ext.lazy
+import ai.tambo.tmodeler.scheduler.TGate
 import ai.tambo.tmodeler.tmodelerInit
 import kotlin.js.ExperimentalJsExport
 import kotlin.js.JsExport
 import kotlin.js.JsName
 
-/**
- * Point d'entrée Kotlin/Wasm : initialisation de TModeler et déclaration des tables.
- * Les ids transitent en nombres JS ; le contenu est renvoyé en JSON (String).
- */
 object NGomaCore {
-    // Incrémenter pour repartir d'une base vide dans tous les navigateurs.
     const val DB_VERSION = 4
 
     private var ready = false
@@ -33,7 +30,9 @@ object NGomaCore {
         val note = Note()
         note.title_ = title
         note.content_ = content
-        note.isave()
+        TGate.data {
+            Note.tms.create(note)
+        }
         return 1.0
     }
 

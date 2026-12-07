@@ -1,6 +1,8 @@
-package ai.tambo.foundation.ngoma.models
+﻿package ai.tambo.foundation.ngoma.models
 
 import ai.tambo.tmodeler.field.advanced.BoolField
+import ai.tambo.tmodeler.field.advanced.ListField
+import ai.tambo.tmodeler.field.advanced.ModelField
 import ai.tambo.tmodeler.field.common.IntField
 import ai.tambo.tmodeler.field.common.TextField
 import ai.tambo.tmodeler.model.TModel
@@ -14,6 +16,8 @@ class Conversation : TModel<Conversation>() {
     var pinned = BoolField().default(false)
     var muted = BoolField().default(false)
     var archived = BoolField().default(false)
+    var participants = ListField(User::class)
+    var messages = ListField(Message::class)
 
     @TMignore var title_ by title
     @TMignore var unread_ by unread

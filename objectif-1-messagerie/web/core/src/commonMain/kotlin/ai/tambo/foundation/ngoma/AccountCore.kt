@@ -1,11 +1,15 @@
-@file:OptIn(ExperimentalJsExport::class)
+﻿@file:OptIn(ExperimentalJsExport::class)
 
 package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.models.Session
 import ai.tambo.foundation.ngoma.models.User
+import ai.tambo.tmodeler.ms.ext.create
+import ai.tambo.tmodeler.ms.ext.delete
 import ai.tambo.tmodeler.ms.ext.filter
 import ai.tambo.tmodeler.ms.ext.lazy
+import ai.tambo.tmodeler.ms.ext.update
+import ai.tambo.tmodeler.scheduler.TGate
 import kotlinx.datetime.Clock
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -14,11 +18,6 @@ import kotlin.js.ExperimentalJsExport
 import kotlin.js.JsExport
 import kotlin.js.JsName
 
-/**
- * Utilisateurs + session persistante. Les résultats sont renvoyés en JSON (String) ;
- * une chaîne vide signifie « aucun résultat / refus ».
- * NB : l'empreinte du mot de passe est un hachage simple (démo), pas un hachage cryptographique.
- */
 object AccountCore {
     private fun allUsers(): List<User> = User.tms.with(User()).lazy().filter().coreBuild().toList()
     private fun allSessions(): List<Session> = Session.tms.with(Session()).lazy().filter().coreBuild().toList()
@@ -46,14 +45,20 @@ object AccountCore {
     ).toString()
 
     private fun byId(id: String): User? = allUsers().firstOrNull { idString(it) == id }
-    private fun current(): User? = allSessions().lastOrNull()?.let { byId(it.userId_) }
+    private fun current(): User? = allSessions().lastOrNull()?.let { s -> s.user.getValue() as? User ?: byId(s.user.getValue()?.toString() ?: "") }
 
     private fun open(u: User): String {
-        allSessions().forEach { it.idelete() }
+        allSessions().forEach { s ->
+            TGate.data {
+                Session.tms.delete(s)
+            }
+        }
         val s = Session()
-        s.userId_ = idString(u)
+        s.user.setValue(u)
         s.openedAt_ = Clock.System.now().toEpochMilliseconds().toString()
-        s.isave()
+        TGate.data {
+            Session.tms.create(s)
+        }
         return json(u)
     }
 
@@ -65,7 +70,9 @@ object AccountCore {
         u.identifier_ = id
         u.passwordHash_ = hash(id, password)
         u.joinedAt_ = nowMs.toLong().toString()
-        u.isave()
+        TGate.data {
+            User.tms.create(u)
+        }
         return open(u)
     }
 
@@ -78,7 +85,11 @@ object AccountCore {
 
     fun restoreSession(): String = current()?.let { json(it) } ?: ""
 
-    fun logout() = allSessions().forEach { it.idelete() }
+    fun logout() = allSessions().forEach { s ->
+        TGate.data {
+            Session.tms.delete(s)
+        }
+    }
 
     fun users(): String = JsonArray(allUsers().map { JsonPrimitive(json(it)) }).toString()
 
@@ -86,14 +97,18 @@ object AccountCore {
         val u = current() ?: return ""
         u.name_ = name.trim().ifEmpty { u.name_ }
         u.bio_ = bio
-        u.isave()
+        TGate.data {
+            User.tms.update(u)
+        }
         return json(u)
     }
 
     fun deleteAccount() {
         val u = current() ?: return
         logout()
-        u.idelete()
+        TGate.data {
+            User.tms.delete(u)
+        }
     }
 }
 
@@ -117,3 +132,4 @@ fun ngomaUpdateProfile(name: String, bio: String): String = AccountCore.updatePr
 
 @JsExport @JsName("ngomaDeleteAccount")
 fun ngomaDeleteAccount() = AccountCore.deleteAccount()
+
