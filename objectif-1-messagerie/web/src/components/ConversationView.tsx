@@ -1,10 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { ME, type Conversation, type Message, type MessagingBridge } from '../lib/bridge'
+import { tmCurrentUserId } from '../lib/tm'
 import { Avatar, hour, useBridge } from './Home'
 
 const EMOJIS = ['👍', '❤️', '😂', '😮']
 
-export default function ConversationView({ conv, bridge }: { conv: Conversation; bridge: MessagingBridge }) {
+export default function ConversationView({
+  conv,
+  bridge,
+  currentUserId,
+}: {
+  conv: Conversation
+  bridge: MessagingBridge
+  currentUserId?: number
+}) {
+  const [, setTick] = useState(0)
   const messages = useBridge(bridge, () => bridge.messages(conv.id))
   const [input, setInput] = useState('')
   const [replyTo, setReplyTo] = useState<Message | null>(null)
@@ -14,6 +24,8 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
   const endRef = useRef<HTMLDivElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
+  const sessionUserId = currentUserId ?? tmCurrentUserId() ?? ME
+
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
     bridge.markRead(conv.id)
@@ -22,11 +34,24 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
   function submit() {
     const text = input.trim()
     if (!text) return
-    if (editing) bridge.edit(editing.id, text)
-    else bridge.send(conv.id, text, { replyToId: replyTo?.id })
+    if (editing) {
+      console.log('[MsgEdit]', { msgId: editing.id, authorId: editing.authorId, sessionUserId, ME, text })
+      bridge.edit(editing.id, text)
+      setTick((t) => t + 1)
+    } else {
+      bridge.send(conv.id, text, { replyToId: replyTo?.id })
+      setTick((t) => t + 1)
+    }
     setInput('')
     setReplyTo(null)
     setEditing(null)
+  }
+
+  function handleDelete(m: Message) {
+    console.log('[MsgRemove]', { msgId: m.id, authorId: m.authorId, sessionUserId, ME })
+    bridge.remove(m.id)
+    setMenuFor(null)
+    setTick((t) => t + 1)
   }
 
   const banner = editing ? 'Modification du message' : replyTo ? `Réponse à : ${replyTo.text}` : null
@@ -54,7 +79,11 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
 
       <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-1.5">
         {messages.map((m) => {
-          const mine = m.authorId === ME
+          const mine =
+            m.authorId === sessionUserId ||
+            m.authorId === ME ||
+            (currentUserId !== undefined && m.authorId === currentUserId)
+          const canManage = !m.deleted && (mine || m.authorId === 0)
           const quoted = m.replyToId ? messages.find((x) => x.id === m.replyToId) : undefined
           return (
             <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
@@ -84,14 +113,14 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
                   <div className={`absolute z-10 top-full mt-1 ${mine ? 'right-0' : 'left-0'} bg-white rounded-xl shadow-lg border border-hairline py-1 w-48 text-sm`}>
                     <div className="flex px-2">
                       {EMOJIS.map((e) => (
-                        <button key={e} className="flex-1 py-1" onClick={() => { bridge.react(m.id, e); setMenuFor(null) }}>{e}</button>
+                        <button key={e} className="flex-1 py-1" onClick={() => { bridge.react(m.id, e); setMenuFor(null); setTick((t) => t + 1) }}>{e}</button>
                       ))}
                     </div>
                     <MenuItem onClick={() => { setReplyTo(m); setEditing(null); setMenuFor(null) }}>Répondre</MenuItem>
-                    {mine && (
+                    {canManage && (
                       <>
                         <MenuItem onClick={() => { setEditing(m); setReplyTo(null); setInput(m.text); setMenuFor(null) }}>Modifier</MenuItem>
-                        <MenuItem onClick={() => { bridge.remove(m.id); setMenuFor(null) }}>Supprimer</MenuItem>
+                        <MenuItem onClick={() => handleDelete(m)}>Supprimer</MenuItem>
                       </>
                     )}
                   </div>
@@ -116,7 +145,10 @@ export default function ConversationView({ conv, bridge }: { conv: Conversation;
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0]
-            if (f) bridge.send(conv.id, '', { attachment: f.name })
+            if (f) {
+              bridge.send(conv.id, '', { attachment: f.name })
+              setTick((t) => t + 1)
+            }
             e.target.value = ''
           }}
         />

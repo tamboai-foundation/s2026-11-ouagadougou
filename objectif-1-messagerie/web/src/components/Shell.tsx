@@ -16,15 +16,15 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
 
 export default function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>('messages')
-  const [openChatWith, setOpenChatWith] = useState<string | null>(null)
+  const [openChatWith, setOpenChatWith] = useState<User | null>(null)
 
   useEffect(() => {
     const vb = videoBridge as unknown as { setActiveUser?: (id: number | null) => void }
     vb.setActiveUser?.(user.id)
   }, [user.id])
 
-  function writeTo(name: string) {
-    setOpenChatWith(name)
+  function writeTo(targetUser: User) {
+    setOpenChatWith(targetUser)
     setTab('messages')
   }
 
@@ -45,7 +45,13 @@ export default function Shell({ user, onLogout }: { user: User; onLogout: () => 
       </nav>
       <div className="flex-1 min-h-0 min-w-0">
         {tab === 'messages' && (
-          <Home user={user} bridge={messagingBridge} onLogout={onLogout} openChatWith={openChatWith} onChatOpened={() => setOpenChatWith(null)} />
+          <Home
+            user={user}
+            bridge={messagingBridge}
+            onLogout={onLogout}
+            openChatWith={openChatWith}
+            onChatOpened={() => setOpenChatWith(null)}
+          />
         )}
         {tab === 'videos' && <VideoFeed currentUserId={user.id} />}
         {tab === 'people' && <People onWrite={writeTo} />}

@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { Conversation, Message, MessagingBridge, User } from '../lib/bridge'
+import { accountBridge, type Conversation, type Message, type MessagingBridge, type User } from '../lib/bridge'
 import ConversationView from './ConversationView'
 
 const FILTERS = ['Toutes', 'Non lues', 'Épinglées', 'Archivées'] as const
 type Filter = (typeof FILTERS)[number]
 
 export function useBridge<T>(bridge: { subscribe(listener: () => void): () => void }, read: () => T): T {
-  // Les mocks émettent à chaque changement : on force un nouveau rendu et on relit l'état du pont.
   const [version, setVersion] = useState(0)
   useEffect(() => bridge.subscribe(() => setVersion((v) => v + 1)), [bridge])
   void version
@@ -26,11 +25,29 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
   )
 }
 
-export default function Home({ user, bridge, onLogout, openChatWith, onChatOpened }: { user: User; bridge: MessagingBridge; onLogout: () => void; openChatWith?: string | null; onChatOpened?: () => void }) {
+export default function Home({
+  user,
+  bridge,
+  onLogout,
+  openChatWith,
+  onChatOpened,
+}: {
+  user: User
+  bridge: MessagingBridge
+  onLogout: () => void
+  openChatWith?: User | null
+  onChatOpened?: () => void
+}) {
   const convs = useBridge(bridge, () => bridge.conversations())
+  const users = useBridge(accountBridge, () => accountBridge.users('').filter((u) => u.id !== user.id))
   const [selected, setSelected] = useState<number | null>(null)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<Filter>('Toutes')
+
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [targetUserId, setTargetUserId] = useState<number | ''>('')
+  const [formError, setFormError] = useState('')
 
   const shown = convs
     .filter((c) => {
@@ -45,17 +62,46 @@ export default function Home({ user, bridge, onLogout, openChatWith, onChatOpene
 
   const current = convs.find((c) => c.id === selected)
 
-  // « Écrire un message » depuis l'écran Personnes : ouvre la conversation de cette personne (la crée si besoin).
   useEffect(() => {
     if (!openChatWith) return
-    const existing = bridge.conversations().find((c) => c.title === openChatWith)
-    setSelected(existing ? existing.id : bridge.createConversation(openChatWith))
+    const existing = bridge.conversations().find((c) => c.title === openChatWith.name)
+    if (existing) {
+      setSelected(existing.id)
+    } else {
+      const createdId = bridge.createConversation(openChatWith.name, openChatWith.id)
+      if (createdId > 0) setSelected(createdId)
+    }
     onChatOpened?.()
   }, [openChatWith, bridge, onChatOpened])
 
-  function newConversation() {
-    const title = window.prompt('Nom de la conversation')?.trim()
-    if (title) setSelected(bridge.createConversation(title))
+  function openCreateModal() {
+    setNewTitle('')
+    setTargetUserId(users[0]?.id ?? '')
+    setFormError('')
+    setShowCreateModal(true)
+  }
+
+  function handleCreateConversation(e: React.FormEvent) {
+    e.preventDefault()
+    const cleanTitle = newTitle.trim()
+    if (!cleanTitle) {
+      setFormError('Saisissez un nom de conversation.')
+      return
+    }
+    if (!targetUserId) {
+      setFormError('Sélectionnez un utilisateur pour créer la conversation.')
+      return
+    }
+    const createdId = bridge.createConversation(cleanTitle, Number(targetUserId))
+    if (createdId > 0) {
+      setSelected(createdId)
+      setShowCreateModal(false)
+      setNewTitle('')
+      setTargetUserId('')
+      setFormError('')
+    } else {
+      setFormError('Impossible de créer la conversation avec cet utilisateur.')
+    }
   }
 
   return (
@@ -64,7 +110,7 @@ export default function Home({ user, bridge, onLogout, openChatWith, onChatOpene
         <div className="flex items-center gap-3 p-4">
           <Avatar name={user.name} size={36} />
           <h2 className="font-extrabold text-xl flex-1">Messages</h2>
-          <button className="text-sm font-semibold text-brand" onClick={newConversation}>+ Nouveau</button>
+          <button className="text-sm font-semibold text-brand" onClick={openCreateModal}>+ Nouveau</button>
           <button className="text-sm text-secondary" onClick={onLogout}>Quitter</button>
         </div>
         <div className="px-3">
@@ -88,14 +134,19 @@ export default function Home({ user, bridge, onLogout, openChatWith, onChatOpene
         </div>
         <div className="flex-1 overflow-y-auto border-t border-hairline">
           {shown.map((c) => (
-            <Row key={c.id} c={c} last={bridge.lastMessage(c.id)} active={c.id === selected}
-              onClick={() => { setSelected(c.id); bridge.markRead(c.id) }} />
+            <Row
+              key={c.id}
+              c={c}
+              last={bridge.lastMessage(c.id)}
+              active={c.id === selected}
+              onClick={() => { setSelected(c.id); bridge.markRead(c.id) }}
+            />
           ))}
         </div>
       </aside>
       <main className="flex-1 min-w-0">
         {current ? (
-          <ConversationView key={current.id} conv={current} bridge={bridge} />
+          <ConversationView key={current.id} conv={current} bridge={bridge} currentUserId={user.id} />
         ) : (
           <div className="h-full flex flex-col items-center justify-center text-secondary">
             <p className="text-3xl font-extrabold text-brand">NGoma</p>
@@ -103,6 +154,62 @@ export default function Home({ user, bridge, onLogout, openChatWith, onChatOpene
           </div>
         )}
       </main>
+
+      {showCreateModal && (
+        <div className="fixed inset-0 z-30 bg-black/40 flex items-center justify-center p-4">
+          <form onSubmit={handleCreateConversation} className="bg-white rounded-2xl border border-hairline w-full max-w-md p-5 flex flex-col gap-4 shadow-xl">
+            <h3 className="font-extrabold text-lg">Nouvelle conversation</h3>
+
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Nom de la conversation
+              <input
+                type="text"
+                className="rounded-xl bg-muted px-3.5 py-2.5 text-sm outline-none"
+                placeholder="Ex. Projet NGoma"
+                value={newTitle}
+                onChange={(e) => { setNewTitle(e.target.value); setFormError('') }}
+              />
+            </label>
+
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Destinataire (utilisateur)
+              <select
+                className="rounded-xl bg-muted px-3.5 py-2.5 text-sm outline-none"
+                value={targetUserId}
+                onChange={(e) => { setTargetUserId(e.target.value ? Number(e.target.value) : ''); setFormError('') }}
+              >
+                <option value="">-- Choisir un utilisateur --</option>
+                {users.map((u) => (
+                  <option key={u.id} value={u.id}>{u.name}</option>
+                ))}
+              </select>
+            </label>
+
+            {users.length === 0 && (
+              <p className="text-xs text-secondary">Aucun autre utilisateur disponible pour démarrer une discussion.</p>
+            )}
+
+            {formError && <p className="text-xs text-red-600 font-medium">{formError}</p>}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                className="rounded-xl px-4 py-2 text-sm text-secondary hover:bg-page"
+                onClick={() => setShowCreateModal(false)}
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={!newTitle.trim() || !targetUserId}
+                className="rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-40 text-white text-sm font-semibold px-4 py-2"
+              >
+                Créer
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   )
 }
