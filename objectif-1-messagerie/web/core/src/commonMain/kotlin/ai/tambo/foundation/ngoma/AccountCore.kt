@@ -1,9 +1,10 @@
-﻿@file:OptIn(ExperimentalJsExport::class)
+@file:OptIn(ExperimentalJsExport::class)
 
 package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.models.Session
 import ai.tambo.foundation.ngoma.models.User
+import ai.tambo.tmodeler.model.TBaseModel
 import ai.tambo.tmodeler.ms.ext.create
 import ai.tambo.tmodeler.ms.ext.delete
 import ai.tambo.tmodeler.ms.ext.filter
@@ -44,8 +45,21 @@ object AccountCore {
         )
     ).toString()
 
-    private fun byId(id: String): User? = allUsers().firstOrNull { idString(it) == id }
-    private fun current(): User? = allSessions().lastOrNull()?.let { s -> s.user.getValue() as? User ?: byId(s.user.getValue()?.toString() ?: "") }
+    private fun relationKey(value: Any?): Long? =
+        when (value) {
+            is TBaseModel -> value.sKey
+            else -> value?.toString()?.toLongOrNull()
+        }
+
+    private fun current(): User? {
+        val session = allSessions().lastOrNull() ?: return null
+        val relation = session.user.getValue()
+
+        if (relation is User) return relation
+
+        val key = relationKey(relation) ?: return null
+        return allUsers().firstOrNull { it.sKey == key }
+    }
 
     private fun open(u: User): String {
         allSessions().forEach { s ->

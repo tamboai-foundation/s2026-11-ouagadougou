@@ -66,7 +66,8 @@ export class AccountBridgeMock implements AccountBridge {
   }
 }
 
-export const ME = 1
+export let ME = 1
+export function setME(id: number | null) { ME = id && id > 0 ? id : 1 }
 
 export class MessagingBridgeMock implements MessagingBridge {
   private listeners = new Set<() => void>()

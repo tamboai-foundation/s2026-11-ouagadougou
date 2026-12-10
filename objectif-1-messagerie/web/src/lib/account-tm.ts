@@ -1,4 +1,5 @@
-import { tmCore } from './tm'
+import { tmCore, tmCurrentUserId } from './tm'
+import { setME } from './mock'
 import type { AccountBridge, User } from './types'
 
 const parse = (raw: string): User | null => (raw ? (JSON.parse(raw) as User) : null)
@@ -27,7 +28,9 @@ export class AccountBridgeTM implements AccountBridge {
     const c = tmCore()
     if (!c) return this.fallback.restoreSession()
     this.refresh()
-    return parse(c.ngomaRestoreSession())
+    const user = parse(c.ngomaRestoreSession())
+    setME(tmCurrentUserId())
+    return user
   }
   async login(identifier: string, password: string) {
     const c = tmCore()
@@ -35,6 +38,7 @@ export class AccountBridgeTM implements AccountBridge {
     const u = parse(c.ngomaLogin(identifier, password))
     if (!u) throw new Error('Identifiant ou mot de passe incorrect')
     this.refresh()
+    setME(tmCurrentUserId())
     return u
   }
   async register(name: string, identifier: string, password: string) {
@@ -43,12 +47,14 @@ export class AccountBridgeTM implements AccountBridge {
     const u = parse(c.ngomaRegister(name, identifier, password, Date.now()))
     if (!u) throw new Error('Identifiant déjà utilisé ou informations invalides')
     this.refresh()
+    setME(tmCurrentUserId())
     return u
   }
   async logout() {
     const c = tmCore()
     if (!c) return this.fallback.logout()
     c.ngomaLogout()
+    setME(null)
   }
   users(query = '') {
     if (!tmCore()) return this.fallback.users(query)
@@ -71,6 +77,7 @@ export class AccountBridgeTM implements AccountBridge {
     const c = tmCore()
     if (!c) return this.fallback.deleteAccount()
     c.ngomaDeleteAccount()
+    setME(null)
     this.refresh()
     this.emit()
   }
