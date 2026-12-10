@@ -83,8 +83,9 @@ export class MessagingBridgeTM implements MessagingBridge {
     if (tmSetArchived(conversationId, value)) this.emit()
   }
 
-  createConversation(title: string): number {
-    const id = tmCreateConversation(title)
+  createConversation(title: string, targetUserId: number): number {
+    if (!title.trim() || !targetUserId) return 0
+    const id = tmCreateConversation(title.trim(), targetUserId)
     if (id !== null && id > 0) this.emit()
     return id ?? 0
   }
