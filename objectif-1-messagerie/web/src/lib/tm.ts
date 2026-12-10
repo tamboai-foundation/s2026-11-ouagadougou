@@ -43,7 +43,6 @@ let core: NGomaCore | null = null
 
 export async function startTModeler(): Promise<boolean> {
   try {
-    // Présent seulement après npm run sync:core : sans lui, aucune erreur, l'interface reste sur les mocks
     const load = Object.values(import.meta.glob<{ default?: unknown }>('../core/ngoma-core-web-wasm-js.mjs'))[0]
     if (!load) return false
     const mod = await load()
