@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { messagingBridge, type User } from '../lib/bridge'
+﻿import { useEffect, useState } from 'react'
+import { messagingBridge, videoBridge, type User } from '../lib/bridge'
 import Home from './Home'
 import VideoFeed from './VideoFeed'
 import People from './People'
@@ -14,11 +14,14 @@ const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'profile', label: 'Profil', icon: '🙂' },
 ]
 
-/** Cadre de l'application : une barre d'onglets (à gauche sur grand écran, en bas sur mobile) et l'écran actif. */
 export default function Shell({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [tab, setTab] = useState<Tab>('messages')
-  // Demande d'ouverture d'une conversation avec une personne (bouton « Écrire » de l'écran Personnes)
   const [openChatWith, setOpenChatWith] = useState<string | null>(null)
+
+  useEffect(() => {
+    const vb = videoBridge as unknown as { setActiveUser?: (id: number | null) => void }
+    vb.setActiveUser?.(user.id)
+  }, [user.id])
 
   function writeTo(name: string) {
     setOpenChatWith(name)
@@ -44,7 +47,7 @@ export default function Shell({ user, onLogout }: { user: User; onLogout: () => 
         {tab === 'messages' && (
           <Home user={user} bridge={messagingBridge} onLogout={onLogout} openChatWith={openChatWith} onChatOpened={() => setOpenChatWith(null)} />
         )}
-        {tab === 'videos' && <VideoFeed />}
+        {tab === 'videos' && <VideoFeed currentUserId={user.id} />}
         {tab === 'people' && <People onWrite={writeTo} />}
         {tab === 'profile' && <Profile user={user} onLogout={onLogout} onDeleted={onLogout} />}
       </div>

@@ -1,7 +1,4 @@
-// Chargement du core Kotlin/Wasm (TModeler) : initialisation seulement + modèle d'exemple Note.
-// Le core est construit par `npm run core:build` puis copié par `npm run sync:core` dans src/core.
-// Sans lui, l'interface fonctionne quand même avec les mocks.
-import { DB_NAME } from './config'
+﻿import { DB_NAME } from './config'
 
 type NGomaCore = {
   ngomaInit(dbName: string): boolean
@@ -14,13 +11,24 @@ type NGomaCore = {
   ngomaUsers(): string
   ngomaUpdateProfile(name: string, bio: string): string
   ngomaDeleteAccount(): void
+  ngomaPosts(): string
+  ngomaUserPosts(userId: string): string
+  ngomaCreatePost(actorUserId: string, caption: string, mediaUrl: string, mediaType: string, nowMs: number): string
+  ngomaAttachPostMedia(actorUserId: string, postId: string, mediaUrl: string, mediaType: string): string
+  ngomaUpdatePost(actorUserId: string, postId: string, caption: string): string
+  ngomaDeletePost(actorUserId: string, postId: string): boolean
+  ngomaTogglePostLike(actorUserId: string, postId: string): string
+  ngomaComments(postId: string): string
+  ngomaAddComment(actorUserId: string, postId: string, text: string, parentCommentId: string, nowMs: number): string
+  ngomaUpdateComment(actorUserId: string, commentId: string, text: string): string
+  ngomaDeleteComment(actorUserId: string, commentId: string): boolean
+  ngomaToggleCommentLike(actorUserId: string, commentId: string): string
 }
 
 let core: NGomaCore | null = null
 
 export async function startTModeler(): Promise<boolean> {
   try {
-    // Présent seulement après npm run sync:core : sans lui, aucune erreur, l'interface reste sur les mocks
     const load = Object.values(import.meta.glob<{ default?: unknown }>('../core/ngoma-core-web-wasm-js.mjs'))[0]
     if (!load) return false
     const mod = await load()

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { accountBridge, videoBridge, ME, type Post, type PostComment } from '../lib/bridge'
 import { Avatar, useBridge } from './Home'
 
@@ -20,7 +20,12 @@ export function timeAgo(t: number) {
 
 const authorName = (id: number) => accountBridge.user(id)?.name ?? 'Utilisateur'
 
-/** Photo ou vidéo de la publication ; sans média (légende seule), une carte colorée avec la légende. */
+function isVideoPost(post: Post): boolean {
+  if (post.mediaType === 'video') return true
+  if (post.mediaType === 'image') return false
+  return /\.(mp4|webm|mov|ogg|m4v)(\?|$)/i.test(post.mediaUrl)
+}
+
 function PostMedia({ post, active }: { post: Post; active: boolean }) {
   const ref = useRef<HTMLVideoElement>(null)
   useEffect(() => {
@@ -28,44 +33,43 @@ function PostMedia({ post, active }: { post: Post; active: boolean }) {
     if (!v) return
     if (active) void v.play().catch(() => undefined)
     else v.pause()
-  }, [active])
-  if (post.mediaUrl && post.mediaType === 'image') {
-    return <img src={post.mediaUrl} alt="" className="absolute inset-0 w-full h-full object-contain bg-black" />
-  }
-  if (post.mediaUrl) {
+  }, [active, post.mediaUrl])
+
+  if (post.mediaUrl && isVideoPost(post)) {
     return <video ref={ref} src={post.mediaUrl} className="absolute inset-0 w-full h-full object-contain bg-black" loop muted playsInline controls={false} />
   }
+  if (post.mediaUrl) {
+    return <img src={post.mediaUrl} alt="" className="absolute inset-0 w-full h-full object-contain bg-black" />
+  }
   return (
-    <div className={`absolute inset-0 bg-gradient-to-br ${GRADIENTS[post.id % GRADIENTS.length]} flex items-center justify-center p-10`}>
+    <div className={`absolute inset-0 bg-gradient-to-br ${GRADIENTS[Math.abs(post.id) % GRADIENTS.length]} flex items-center justify-center p-10`}>
       <p className="text-white/95 text-2xl md:text-3xl font-extrabold text-center leading-snug drop-shadow">{post.caption}</p>
     </div>
   )
 }
 
-/** Vignette d'une publication (profils, liste de mes vidéos). */
 export function PostMiniature({ post }: { post: Post }) {
+  const video = isVideoPost(post)
   return (
-    <div className={`aspect-[9/14] rounded-2xl overflow-hidden relative bg-gradient-to-br ${GRADIENTS[post.id % GRADIENTS.length]}`}>
-      {post.mediaUrl && post.mediaType === 'image' && <img src={post.mediaUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />}
-      {post.mediaUrl && post.mediaType !== 'image' && <video src={post.mediaUrl} className="absolute inset-0 w-full h-full object-cover" muted playsInline />}
+    <div className={`aspect-[9/14] rounded-2xl overflow-hidden relative bg-gradient-to-br ${GRADIENTS[Math.abs(post.id) % GRADIENTS.length]}`}>
+      {post.mediaUrl && !video && <img src={post.mediaUrl} alt="" className="absolute inset-0 w-full h-full object-cover" />}
+      {post.mediaUrl && video && <video src={post.mediaUrl} className="absolute inset-0 w-full h-full object-cover" muted playsInline />}
       <div className="absolute inset-x-0 bottom-0 p-2 bg-gradient-to-t from-black/60 to-transparent text-white text-xs">
-        <p className="line-clamp-2 font-semibold">{post.caption || (post.mediaType === 'image' ? 'Photo' : 'Vidéo')}</p>
-        <p className="opacity-80">❤️ {post.likes.length}</p>
+        <p className="line-clamp-2 font-semibold">{post.caption || (video ? 'Vidéo' : 'Photo')}</p>
+        <p className="opacity-80">♥ {post.likes.length}</p>
       </div>
     </div>
   )
 }
 
-/** Fil de vidéos façon TikTok (M1 SI, module 3) : défilement vertical, publier, aimer, commenter, modifier et supprimer ses vidéos. */
-export default function VideoFeed() {
+export default function VideoFeed({ currentUserId = ME }: { currentUserId?: number }) {
   const [mineOnly, setMineOnly] = useState(false)
-  const posts = useBridge(videoBridge, () => (mineOnly ? videoBridge.userPosts(ME) : videoBridge.posts()))
+  const posts = useBridge(videoBridge, () => (mineOnly ? videoBridge.userPosts(currentUserId) : videoBridge.posts()))
   const [commentsFor, setCommentsFor] = useState<number | null>(null)
   const [publishing, setPublishing] = useState(false)
   const [activeId, setActiveId] = useState<number | null>(null)
   const root = useRef<HTMLDivElement>(null)
 
-  // La vidéo visible (au moins 60 % de l'écran) est lue, les autres sont en pause.
   useEffect(() => {
     const el = root.current
     if (!el) return
@@ -95,21 +99,21 @@ export default function VideoFeed() {
           </div>
         )}
         {posts.map((p) => (
-          <PostCard key={p.id} post={p} active={p.id === activeId} onComments={() => setCommentsFor(p.id)} />
+          <PostCard key={p.id} post={p} currentUserId={currentUserId} active={p.id === activeId} onComments={() => setCommentsFor(p.id)} />
         ))}
       </div>
 
-      {commentsFor != null && <CommentsSheet postId={commentsFor} onClose={() => setCommentsFor(null)} />}
-      {publishing && <PublishDialog onClose={() => setPublishing(false)} onDone={() => { setPublishing(false); setMineOnly(false); root.current?.scrollTo({ top: 0 }) }} />}
+      {commentsFor != null && <CommentsSheet postId={commentsFor} currentUserId={currentUserId} onClose={() => setCommentsFor(null)} />}
+      {publishing && <PublishDialog currentUserId={currentUserId} onClose={() => setPublishing(false)} onDone={() => { setPublishing(false); setMineOnly(false); root.current?.scrollTo({ top: 0 }) }} />}
     </div>
   )
 }
 
-function PostCard({ post, active, onComments }: { post: Post; active: boolean; onComments: () => void }) {
+function PostCard({ post, currentUserId, active, onComments }: { post: Post; currentUserId: number; active: boolean; onComments: () => void }) {
   const count = useBridge(videoBridge, () => videoBridge.comments(post.id).filter((c) => !c.deleted).length)
   const [menu, setMenu] = useState(false)
-  const liked = post.likes.includes(ME)
-  const mine = post.authorId === ME
+  const liked = post.likes.includes(currentUserId)
+  const mine = post.authorId === currentUserId
 
   function edit() {
     setMenu(false)
@@ -135,7 +139,7 @@ function PostCard({ post, active, onComments }: { post: Post; active: boolean; o
       </div>
       <div className="absolute right-3 bottom-24 flex flex-col items-center gap-5 text-white">
         <button className="flex flex-col items-center" onClick={() => videoBridge.toggleLike(post.id)} aria-label="J'aime">
-          <span className="text-3xl drop-shadow">{liked ? '❤️' : '🤍'}</span>
+          <span className="text-3xl drop-shadow">{liked ? '♥' : '♡'}</span>
           <span className="text-xs font-bold">{post.likes.length}</span>
         </button>
         <button className="flex flex-col items-center" onClick={onComments} aria-label="Commentaires">
@@ -158,13 +162,12 @@ function PostCard({ post, active, onComments }: { post: Post; active: boolean; o
   )
 }
 
-/** Commentaires et réponses d'une publication : ajouter, répondre, aimer, modifier et supprimer les siens. */
-function CommentsSheet({ postId, onClose }: { postId: number; onClose: () => void }) {
+function CommentsSheet({ postId, currentUserId, onClose }: { postId: number; currentUserId: number; onClose: () => void }) {
   const all = useBridge(videoBridge, () => videoBridge.comments(postId))
   const [text, setText] = useState('')
   const [replyTo, setReplyTo] = useState<PostComment | null>(null)
   const [editing, setEditing] = useState<PostComment | null>(null)
-  const visible = all.filter((c) => !c.deleted || all.some((r) => r.parentId === c.id && !r.deleted))
+  const visible = all.filter((c) => !c.deleted || all.some((r) => r.parentId != null && Number(r.parentId) === Number(c.id) && !r.deleted))
   const roots = visible.filter((c) => c.parentId == null)
 
   function submit() {
@@ -188,10 +191,10 @@ function CommentsSheet({ postId, onClose }: { postId: number; onClose: () => voi
           {roots.length === 0 && <p className="text-sm text-secondary">Aucun commentaire. Soyez le premier !</p>}
           {roots.map((c) => (
             <div key={c.id} className="flex flex-col gap-3">
-              <CommentRow c={c} onReply={() => { setReplyTo(c); setEditing(null) }} onEdit={() => { setEditing(c); setReplyTo(null); setText(c.text) }} />
-              {visible.filter((r) => r.parentId === c.id).map((r) => (
+              <CommentRow c={c} currentUserId={currentUserId} onReply={() => { setReplyTo(c); setEditing(null) }} onEdit={() => { setEditing(c); setReplyTo(null); setText(c.text) }} />
+              {visible.filter((r) => r.parentId != null && Number(r.parentId) === Number(c.id)).map((r) => (
                 <div key={r.id} className="ml-10">
-                  <CommentRow c={r} onReply={() => { setReplyTo(r); setEditing(null) }} onEdit={() => { setEditing(r); setReplyTo(null); setText(r.text) }} />
+                  <CommentRow c={r} currentUserId={currentUserId} onReply={() => { setReplyTo(r); setEditing(null) }} onEdit={() => { setEditing(r); setReplyTo(null); setText(r.text) }} />
                 </div>
               ))}
             </div>
@@ -222,9 +225,9 @@ function CommentsSheet({ postId, onClose }: { postId: number; onClose: () => voi
   )
 }
 
-function CommentRow({ c, onReply, onEdit }: { c: PostComment; onReply: () => void; onEdit: () => void }) {
-  const mine = c.authorId === ME
-  const liked = c.likes.includes(ME)
+function CommentRow({ c, currentUserId, onReply, onEdit }: { c: PostComment; currentUserId: number; onReply: () => void; onEdit: () => void }) {
+  const mine = c.authorId === currentUserId
+  const liked = c.likes.includes(currentUserId)
   return (
     <div className="flex gap-2.5">
       <Avatar name={authorName(c.authorId)} size={32} />
@@ -236,7 +239,7 @@ function CommentRow({ c, onReply, onEdit }: { c: PostComment; onReply: () => voi
           <>
             <p className="text-sm break-words">{c.text}</p>
             <div className="flex gap-4 text-xs text-secondary mt-1">
-              <button onClick={() => videoBridge.toggleCommentLike(c.id)}>{liked ? '❤️' : '🤍'} {c.likes.length}</button>
+              <button onClick={() => videoBridge.toggleCommentLike(c.id)}>{liked ? '♥' : '♡'} {c.likes.length}</button>
               <button onClick={onReply}>Répondre</button>
               {mine && <button onClick={onEdit}>Modifier</button>}
               {mine && <button className="text-negative" onClick={() => videoBridge.removeComment(c.id)}>Supprimer</button>}
@@ -248,15 +251,14 @@ function CommentRow({ c, onReply, onEdit }: { c: PostComment; onReply: () => voi
   )
 }
 
-/** Publier : photo ou vidéo (facultatif) et/ou légende ; une légende seule est acceptée. */
-function PublishDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function PublishDialog({ currentUserId, onClose, onDone }: { currentUserId: number; onClose: () => void; onDone: () => void }) {
   const [file, setFile] = useState<File | null>(null)
   const [caption, setCaption] = useState('')
   const preview = file ? URL.createObjectURL(file) : ''
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview) }, [preview])
 
   function publish() {
-    videoBridge.publish({ caption, file: file ?? undefined })
+    videoBridge.publish({ caption, file: file ?? undefined, authorId: currentUserId } as { caption: string; file?: File; authorId?: number })
     onDone()
   }
 
