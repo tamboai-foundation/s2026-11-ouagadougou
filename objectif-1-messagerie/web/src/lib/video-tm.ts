@@ -14,12 +14,14 @@
 } from './tm'
 
 import type { Post, PostComment, VideoBridge } from './types'
+import { saveMedia, resolveMedia, onMediaLoaded } from './media'
 
 export class VideoBridgeTM implements VideoBridge {
   private listeners = new Set<() => void>()
 
   constructor(private fallback: VideoBridge) {
     fallback.subscribe(() => this.emit())
+    onMediaLoaded(() => this.emit())
   }
 
   private emit() {
@@ -31,37 +33,40 @@ export class VideoBridgeTM implements VideoBridge {
     return () => this.listeners.delete(listener)
   }
 
-  posts(): Post[] {
+   posts(): Post[] {
     if (!tmCore()) return this.fallback.posts()
-    return tmPosts() ?? []
+    return (tmPosts() ?? []).map(withMedia)
   }
 
   userPosts(userId: number): Post[] {
     if (!tmCore()) return this.fallback.userPosts(userId)
-    return tmUserPosts(userId) ?? []
+    return (tmUserPosts(userId) ?? []).map(withMedia)
   }
 
-  publish(input: { caption: string; file?: File }): Post {
+  async publish(input: { caption: string; file?: File }): Promise<Post> {
     if (!tmCore()) return this.fallback.publish(input)
 
+    let ref = ''
+    let type = ''
     if (input.file) {
-      throw new Error(
-        'Le stockage durable des images et vidéos n’est pas encore disponible. Publiez sans fichier pour le moment.',
-      )
+      ref = await saveMedia(input.file)
+      type = input.file.type.startsWith('image/') ? 'image' : 'video'
     }
 
-    const id = tmPublishPost(input.caption)
-    if (id === null || id <= 0) {
-      throw new Error('La publication n’a pas pu être enregistrée.')
-    }
-
-    const post = this.posts().find((item) => item.id === id)
-    if (!post) {
-      throw new Error('La publication a été créée, mais elle est introuvable dans le core.')
-    }
+    const id = tmPublishPost(input.caption, ref, type)
+    if (id === null) throw new Error('La publication n’a pas pu être enregistrée.')
 
     this.emit()
-    return post
+    return (
+      this.posts().find((item) => item.id === id) ?? {
+        id,
+        authorId: 0,
+        caption: input.caption,
+        mediaUrl: '',
+        time: Date.now(),
+        likes: [],
+      }
+    )
   }
 
   editPost(postId: number, caption: string) {
@@ -105,3 +110,5 @@ export class VideoBridgeTM implements VideoBridge {
     if (tmTogglePostCommentLike(commentId)) this.emit()
   }
 }
+
+const withMedia = (p: Post): Post => ({ ...p, mediaUrl: resolveMedia(p.mediaUrl) })

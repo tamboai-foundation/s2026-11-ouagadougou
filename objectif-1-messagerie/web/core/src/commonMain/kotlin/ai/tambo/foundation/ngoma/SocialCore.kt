@@ -44,11 +44,7 @@ object SocialCore {
         if (model.isServed()) model.id_.toLong()
         else model._id_.toLong()
 
-    private fun publicUserId(user: User): Long {
-        val raw = user.id.toString().trim()
-        if (raw.isEmpty() || raw == "{}") return 0L
-        return Regex("""\d+""").find(raw)?.value?.toLongOrNull() ?: 0L
-    }
+    private fun publicUserId(user: User): Long = kotlin.math.abs(user.sKey)
 
     private fun relationKey(value: Any?): Long? =
         when (value) {
@@ -65,6 +61,7 @@ object SocialCore {
         val key = relationKey(relation) ?: return null
         return allUsers().firstOrNull { it.sKey == key }
     }
+
     private fun likeUserIds(
         targetType: String,
         targetId: Long,
@@ -74,7 +71,7 @@ object SocialCore {
         val userIds = likes
             .filter {
                 it.targetType_ == targetType &&
-                it.targetId_ == targetId.toString()
+                        it.targetId_ == targetId.toString()
             }
             .mapNotNull { like ->
                 val key = relationKey(like.user.getValue())
@@ -208,20 +205,23 @@ object SocialCore {
             }
         ).toString()
     }
-    fun publish(caption: String): Double {
+
+    fun publish(caption: String, mediaUrl: String, mediaType: String): Double {
         val user = currentUser() ?: return 0.0
-        if (caption.isBlank()) return 0.0
+        if (caption.isBlank() && mediaUrl.isBlank()) return 0.0
 
         val post = Post()
         post.author.setValue(user)
         post.caption_ = caption.trim()
-        post.mediaUrl_ = ""
-        post.mediaType_ = ""
+        post.mediaUrl_ = mediaUrl
+        post.mediaType_ = if (mediaType == "image" || mediaType == "video") mediaType else ""
         post.time_ = Clock.System.now().toEpochMilliseconds().toString()
         post.edited_ = false
 
-        Post.tms.create(post)
-        return modelId(post).toDouble()
+        TGate.data {
+            Post.tms.create(post)
+        }
+        return 1.0
     }
 
     fun editPost(postId: Double, caption: String): Boolean {
@@ -256,7 +256,7 @@ object SocialCore {
         allLikes()
             .filter {
                 (it.targetType_ == "post" && it.targetId_ == modelId(post).toString()) ||
-                (it.targetType_ == "comment" && it.targetId_ in commentIds)
+                        (it.targetType_ == "comment" && it.targetId_ in commentIds)
             }
             .forEach { TGate.data { Like.tms.delete(it) } }
 
@@ -274,8 +274,8 @@ object SocialCore {
         val targetId = modelId(post).toString()
         val existing = allLikes().firstOrNull {
             it.targetType_ == "post" &&
-            it.targetId_ == targetId &&
-            relationKey(it.user.getValue()) == user.sKey
+                    it.targetId_ == targetId &&
+                    relationKey(it.user.getValue()) == user.sKey
         }
 
         if (existing != null) {
@@ -291,6 +291,7 @@ object SocialCore {
 
         return true
     }
+
     fun addComment(postId: Double, text: String, parentId: Double): Double {
         val user = currentUser() ?: return 0.0
         if (text.isBlank()) return 0.0
@@ -302,8 +303,8 @@ object SocialCore {
         val parent = if (parentId > 0) {
             allComments().firstOrNull {
                 modelId(it) == parentId.toLong() &&
-                relationKey(it.post.getValue()) == post.sKey &&
-                !it.deleted_
+                        relationKey(it.post.getValue()) == post.sKey &&
+                        !it.deleted_
             } ?: return 0.0
         } else {
             null
@@ -371,8 +372,8 @@ object SocialCore {
         val targetId = modelId(comment).toString()
         val existing = allLikes().firstOrNull {
             it.targetType_ == "comment" &&
-            it.targetId_ == targetId &&
-            relationKey(it.user.getValue()) == user.sKey
+                    it.targetId_ == targetId &&
+                    relationKey(it.user.getValue()) == user.sKey
         }
 
         if (existing != null) {
@@ -391,8 +392,6 @@ object SocialCore {
 }
 
 
-
-
 @JsExport
 @JsName("ngomaPosts")
 fun ngomaPosts(): String = SocialCore.posts()
@@ -407,7 +406,8 @@ fun ngomaPostComments(postId: Double): String = SocialCore.comments(postId)
 
 @JsExport
 @JsName("ngomaPublishPost")
-fun ngomaPublishPost(caption: String): Double = SocialCore.publish(caption)
+fun ngomaPublishPost(caption: String, mediaUrl: String, mediaType: String): Double =
+    SocialCore.publish(caption, mediaUrl, mediaType)
 
 @JsExport
 @JsName("ngomaEditPost")

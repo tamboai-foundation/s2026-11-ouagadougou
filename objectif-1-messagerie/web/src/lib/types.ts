@@ -59,7 +59,7 @@ export interface MessagingBridge {
   setPinned(conversationId: number, value: boolean): void
   setMuted(conversationId: number, value: boolean): void
   setArchived(conversationId: number, value: boolean): void
-  createConversation(title: string): number
+  createConversation(title: string, targetUserId: number): number
 }
 
 /** Publication (M1 SI, module 3) : média facultatif (photo ou vidéo) et légende. `mediaUrl` vide : légende seule, affichée sur une carte colorée. */
@@ -95,7 +95,7 @@ export interface VideoBridge {
   /** Fil d'actualité : publications de tous les utilisateurs, la plus récente en premier. */
   posts(): Post[]
   userPosts(userId: number): Post[]
-  publish(input: { caption: string; file?: File }): Post
+  publish(input: { caption: string; file?: File }): Post | Promise<Post>
   editPost(postId: number, caption: string): void
   removePost(postId: number): void
   /** Aime ou n'aime plus (bascule) pour l'utilisateur connecté. */

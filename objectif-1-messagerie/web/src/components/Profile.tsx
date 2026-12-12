@@ -3,7 +3,7 @@ import { accountBridge, videoBridge, type User } from '../lib/bridge'
 import { Avatar, useBridge } from './Home'
 import { PostMiniature } from './VideoFeed'
 
-/** Mon profil (M1 SI, module 1) : modifier mon nom et ma description, voir mes vidéos, me déconnecter, supprimer mon compte. */
+/** Mon profil (M1 SI, module 1) : modifier mon nom et ma description, voir Mes publications, me déconnecter, supprimer mon compte. */
 export default function Profile({ user, onLogout, onDeleted }: { user: User; onLogout: () => void; onDeleted: () => void }) {
   const me = useBridge(accountBridge, () => accountBridge.user(user.id) ?? user)
   const posts = useBridge(videoBridge, () => videoBridge.userPosts(user.id))
@@ -49,7 +49,7 @@ export default function Profile({ user, onLogout, onDeleted }: { user: User; onL
           </button>
         </div>
         <div className="bg-white rounded-3xl shadow-sm p-6">
-          <h3 className="font-bold mb-3">Mes vidéos</h3>
+          <h3 className="font-bold mb-3">Mes publications</h3>
           {posts.length === 0 ? (
             <p className="text-sm text-secondary">Vous n'avez rien publié pour l'instant.</p>
           ) : (

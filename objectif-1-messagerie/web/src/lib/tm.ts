@@ -29,7 +29,7 @@ type NGomaCore = {
   ngomaPosts(): string
   ngomaUserPosts(userId: number): string
   ngomaPostComments(postId: number): string
-  ngomaPublishPost(caption: string): number
+  ngomaPublishPost(caption: string, mediaUrl: string, mediaType: string): number
   ngomaEditPost(postId: number, caption: string): boolean
   ngomaRemovePost(postId: number): boolean
   ngomaTogglePostLike(postId: number): boolean
@@ -174,9 +174,9 @@ export function tmPostComments(postId: number): PostComment[] | null {
   try { return JSON.parse(core.ngomaPostComments(postId)) as PostComment[] } catch (err) { console.error('[TModeler] tmPostComments error:', err); return null }
 }
 
-export function tmPublishPost(caption: string): number | null {
+export function tmPublishPost(caption: string, mediaUrl = '', mediaType = ''): number | null {
   if (!core) return null
-  try { return core.ngomaPublishPost(caption) } catch (err) { console.error('[TModeler] tmPublishPost error:', err); return null }
+  try { return core.ngomaPublishPost(caption, mediaUrl, mediaType) } catch (err) { console.error('[TModeler] tmPublishPost error:', err); return null }
 }
 
 export function tmEditPost(postId: number, caption: string): boolean {
