@@ -87,7 +87,7 @@ export default function VideoFeed({ currentUserId = ME }: { currentUserId?: numb
     <div className="h-full relative bg-black">
       <div className="absolute top-0 inset-x-0 z-20 flex items-center justify-center gap-5 p-3 text-white bg-gradient-to-b from-black/50 to-transparent">
         <button className={`font-bold text-[15px] ${mineOnly ? 'opacity-60' : 'underline underline-offset-8'}`} onClick={() => setMineOnly(false)}>Pour vous</button>
-        <button className={`font-bold text-[15px] ${mineOnly ? 'underline underline-offset-8' : 'opacity-60'}`} onClick={() => setMineOnly(true)}>Mes vidéos</button>
+        <button className={`font-bold text-[15px] ${mineOnly ? 'underline underline-offset-8' : 'opacity-60'}`} onClick={() => setMineOnly(true)}>Mes publications</button>
         <button className="absolute right-3 rounded-full bg-brand px-4 py-1.5 text-sm font-bold" onClick={() => setPublishing(true)}>+ Publier</button>
       </div>
 
@@ -134,7 +134,7 @@ function PostCard({ post, currentUserId, active, onComments }: { post: Post; cur
           <span className="font-bold">{authorName(post.authorId)}</span>
           <span className="text-xs opacity-70">{timeAgo(post.time)}</span>
         </div>
-        {post.mediaUrl && post.caption && <p className="text-sm">{post.caption}{post.edited ? ' (modifié)' : ''}</p>}
+        {post.mediaUrl && post.caption && <p className="text-sm">{post?.caption}{post?.edited ? ' (modifié)' : ''}</p>}
         {!post.mediaUrl && post.edited && <p className="text-xs opacity-70">modifié</p>}
       </div>
       <div className="absolute right-3 bottom-24 flex flex-col items-center gap-5 text-white">

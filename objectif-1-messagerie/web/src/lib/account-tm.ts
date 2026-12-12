@@ -3,7 +3,13 @@ import { setME } from './mock'
 import type { AccountBridge, User } from './types'
 
 const parse = (raw: string): User | null => (raw ? (JSON.parse(raw) as User) : null)
-
+const check = (raw: string) => {
+  if (raw.startsWith('ERR:')) {
+    console.error('[core]', raw)
+    throw new Error('Erreur interne : ' + raw.slice(4, 140))
+  }
+  return raw
+}
 export class AccountBridgeTM implements AccountBridge {
   private listeners = new Set<() => void>()
   private cache: User[] = []
@@ -29,7 +35,8 @@ export class AccountBridgeTM implements AccountBridge {
     if (!c) return this.fallback.restoreSession()
     this.refresh()
     const user = parse(c.ngomaRestoreSession())
-    setME(tmCurrentUserId())
+    // setME(tmCurrentUserId())
+    setME(user?.id ?? null)
     return user
   }
   async login(identifier: string, password: string) {
@@ -38,18 +45,25 @@ export class AccountBridgeTM implements AccountBridge {
     const u = parse(c.ngomaLogin(identifier, password))
     if (!u) throw new Error('Identifiant ou mot de passe incorrect')
     this.refresh()
-    setME(tmCurrentUserId())
+    setME(u.id)
     return u
   }
   async register(name: string, identifier: string, password: string) {
     const c = tmCore()
     if (!c) return this.fallback.register(name, identifier, password)
-    const u = parse(c.ngomaRegister(name, identifier, password, Date.now()))
-    if (!u) throw new Error('Identifiant déjà utilisé ou informations invalides')
+    const res = check(c.ngomaRegister(name, identifier, password, Date.now()))
+    if (!res) throw new Error('Identifiant déjà utilisé ou informations invalides')
+    let u: User | null = null
+    for (let i = 0; i < 10 && !u; i++) {
+      u = parse(check(c.ngomaLogin(identifier, password)))
+      if (!u) await new Promise((r) => setTimeout(r, 100))
+    }
+    if (!u) throw new Error('Compte créé, mais la connexion a échoué')
     this.refresh()
-    setME(tmCurrentUserId())
+    setME(u.id)
     return u
   }
+
   async logout() {
     const c = tmCore()
     if (!c) return this.fallback.logout()

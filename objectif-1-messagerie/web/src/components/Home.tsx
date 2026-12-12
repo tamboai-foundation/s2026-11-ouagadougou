@@ -1,18 +1,31 @@
-import { useEffect, useState } from 'react'
-import { accountBridge, type Conversation, type Message, type MessagingBridge, type User } from '../lib/bridge'
-import ConversationView from './ConversationView'
+import { useEffect, useState } from "react";
+import {
+  accountBridge,
+  type Conversation,
+  type Message,
+  type MessagingBridge,
+  type User,
+} from "../lib/bridge";
+import ConversationView from "./ConversationView";
 
-const FILTERS = ['Toutes', 'Non lues', 'Épinglées', 'Archivées'] as const
-type Filter = (typeof FILTERS)[number]
+const FILTERS = ["Toutes", "Non lues", "Épinglées", "Archivées"] as const;
+type Filter = (typeof FILTERS)[number];
 
-export function useBridge<T>(bridge: { subscribe(listener: () => void): () => void }, read: () => T): T {
-  const [version, setVersion] = useState(0)
-  useEffect(() => bridge.subscribe(() => setVersion((v) => v + 1)), [bridge])
-  void version
-  return read()
+export function useBridge<T>(
+  bridge: { subscribe(listener: () => void): () => void },
+  read: () => T,
+): T {
+  const [version, setVersion] = useState(0);
+  useEffect(() => bridge.subscribe(() => setVersion((v) => v + 1)), [bridge]);
+  void version;
+  return read();
 }
 
-export const hour = (t: number) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+export const hour = (t: number) =>
+  new Date(t).toLocaleTimeString("fr-FR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
 export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
   return (
@@ -22,7 +35,7 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
     >
       {name.slice(0, 1).toUpperCase()}
     </div>
-  )
+  );
 }
 
 export default function Home({
@@ -32,75 +45,103 @@ export default function Home({
   openChatWith,
   onChatOpened,
 }: {
-  user: User
-  bridge: MessagingBridge
-  onLogout: () => void
-  openChatWith?: User | null
-  onChatOpened?: () => void
+  user: User;
+  bridge: MessagingBridge;
+  onLogout: () => void;
+  openChatWith?: User | null;
+  onChatOpened?: () => void;
 }) {
-  const convs = useBridge(bridge, () => bridge.conversations())
-  const users = useBridge(accountBridge, () => accountBridge.users('').filter((u) => u.id !== user.id))
-  const [selected, setSelected] = useState<number | null>(null)
-  const [query, setQuery] = useState('')
-  const [filter, setFilter] = useState<Filter>('Toutes')
+  const convs = useBridge(bridge, () => bridge.conversations());
+  const users = useBridge(accountBridge, () =>
+    accountBridge.users("").filter((u) => u.id !== user.id),
+  );
+  const [selected, setSelected] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("Toutes");
 
-  const [showCreateModal, setShowCreateModal] = useState(false)
-  const [newTitle, setNewTitle] = useState('')
-  const [targetUserId, setTargetUserId] = useState<number | ''>('')
-  const [formError, setFormError] = useState('')
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [targetUserId, setTargetUserId] = useState<number | "">("");
+  const [formError, setFormError] = useState("");
+  const [creating, setCreating] = useState(false);
 
   const shown = convs
     .filter((c) => {
-      if (filter === 'Archivées') return c.archived
-      if (c.archived) return false
-      if (filter === 'Non lues') return c.unread > 0
-      if (filter === 'Épinglées') return c.pinned
-      return true
+      if (filter === "Archivées") return c.archived;
+      if (c.archived) return false;
+      if (filter === "Non lues") return c.unread > 0;
+      if (filter === "Épinglées") return c.pinned;
+      return true;
     })
     .filter((c) => c.title.toLowerCase().includes(query.toLowerCase()))
-    .sort((a, b) => Number(b.pinned) - Number(a.pinned))
+    .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
-  const current = convs.find((c) => c.id === selected)
+  const current = convs.find((c) => c.id === selected);
 
   useEffect(() => {
-    if (!openChatWith) return
-    const existing = bridge.conversations().find((c) => c.title === openChatWith.name)
+    if (!openChatWith) return;
+    const existing = bridge
+      .conversations()
+      .find((c) => c.title === openChatWith.name);
     if (existing) {
-      setSelected(existing.id)
+      setSelected(existing.id);
     } else {
-      const createdId = bridge.createConversation(openChatWith.name, openChatWith.id)
-      if (createdId > 0) setSelected(createdId)
+      const createdId = bridge.createConversation(
+        openChatWith.name,
+        openChatWith.id,
+      );
+      if (createdId > 0) setSelected(createdId);
     }
-    onChatOpened?.()
-  }, [openChatWith, bridge, onChatOpened])
+    onChatOpened?.();
+  }, [openChatWith, bridge, onChatOpened]);
 
   function openCreateModal() {
-    setNewTitle('')
-    setTargetUserId(users[0]?.id ?? '')
-    setFormError('')
-    setShowCreateModal(true)
+    setNewTitle("");
+    setTargetUserId(users[0]?.id ?? "");
+    setFormError("");
+    setShowCreateModal(true);
   }
 
-  function handleCreateConversation(e: React.FormEvent) {
-    e.preventDefault()
-    const cleanTitle = newTitle.trim()
+  async function handleCreateConversation(e: React.FormEvent) {
+    setCreating(true);
+    e.preventDefault();
+
+    const cleanTitle = newTitle.trim();
+
     if (!cleanTitle) {
-      setFormError('Saisissez un nom de conversation.')
-      return
+      setFormError("Saisissez un nom de conversation.");
+      return;
     }
+
     if (!targetUserId) {
-      setFormError('Sélectionnez un utilisateur pour créer la conversation.')
-      return
+      setFormError("Sélectionnez un utilisateur pour créer la conversation.");
+      return;
     }
-    const createdId = bridge.createConversation(cleanTitle, Number(targetUserId))
-    if (createdId > 0) {
-      setSelected(createdId)
-      setShowCreateModal(false)
-      setNewTitle('')
-      setTargetUserId('')
-      setFormError('')
-    } else {
-      setFormError('Impossible de créer la conversation avec cet utilisateur.')
+
+     
+    try {
+      const createdId = bridge.createConversation(
+        cleanTitle,
+        Number(targetUserId),
+      );
+
+      // Le core applique l'écriture avec un léger délai : on attend que la conversation apparaisse
+      let found = createdId > 0 ? createdId : 0;
+      for (let i = 0; i < 10 && !found; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        found = bridge
+          .conversations()
+          .filter((c) => c.title === cleanTitle)
+          .reduce((max, c) => Math.max(max, c.id), 0);
+      }
+
+      if (found) setSelected(found);
+      setShowCreateModal(false);
+      setNewTitle("");
+      setTargetUserId("");
+      setFormError("");
+    } finally {
+      setCreating(false);
     }
   }
 
@@ -110,8 +151,15 @@ export default function Home({
         <div className="flex items-center gap-3 p-4">
           <Avatar name={user.name} size={36} />
           <h2 className="font-extrabold text-xl flex-1">Messages</h2>
-          <button className="text-sm font-semibold text-brand" onClick={openCreateModal}>+ Nouveau</button>
-          <button className="text-sm text-secondary" onClick={onLogout}>Quitter</button>
+          <button
+            className="text-sm font-semibold text-brand"
+            onClick={openCreateModal}
+          >
+            + Nouveau
+          </button>
+          <button className="text-sm text-secondary" onClick={onLogout}>
+            Quitter
+          </button>
         </div>
         <div className="px-3">
           <input
@@ -126,7 +174,7 @@ export default function Home({
             <button
               key={f}
               onClick={() => setFilter(f)}
-              className={`rounded-full px-3 py-1.5 text-[13px] font-medium ${f === filter ? 'bg-brand text-white' : 'bg-muted text-secondary'}`}
+              className={`rounded-full px-3 py-1.5 text-[13px] font-medium ${f === filter ? "bg-brand text-white" : "bg-muted text-secondary"}`}
             >
               {f}
             </button>
@@ -139,14 +187,22 @@ export default function Home({
               c={c}
               last={bridge.lastMessage(c.id)}
               active={c.id === selected}
-              onClick={() => { setSelected(c.id); bridge.markRead(c.id) }}
+              onClick={() => {
+                setSelected(c.id);
+                bridge.markRead(c.id);
+              }}
             />
           ))}
         </div>
       </aside>
       <main className="flex-1 min-w-0">
         {current ? (
-          <ConversationView key={current.id} conv={current} bridge={bridge} currentUserId={user.id} />
+          <ConversationView
+            key={current.id}
+            conv={current}
+            bridge={bridge}
+            currentUserId={user.id}
+          />
         ) : (
           <div className="h-full flex flex-col items-center justify-center text-secondary">
             <p className="text-3xl font-extrabold text-brand">NGoma</p>
@@ -157,7 +213,10 @@ export default function Home({
 
       {showCreateModal && (
         <div className="fixed inset-0 z-30 bg-black/40 flex items-center justify-center p-4">
-          <form onSubmit={handleCreateConversation} className="bg-white rounded-2xl border border-hairline w-full max-w-md p-5 flex flex-col gap-4 shadow-xl">
+          <form
+            onSubmit={handleCreateConversation}
+            className="bg-white rounded-2xl border border-hairline w-full max-w-md p-5 flex flex-col gap-4 shadow-xl"
+          >
             <h3 className="font-extrabold text-lg">Nouvelle conversation</h3>
 
             <label className="flex flex-col gap-1 text-sm font-medium">
@@ -167,7 +226,10 @@ export default function Home({
                 className="rounded-xl bg-muted px-3.5 py-2.5 text-sm outline-none"
                 placeholder="Ex. Projet NGoma"
                 value={newTitle}
-                onChange={(e) => { setNewTitle(e.target.value); setFormError('') }}
+                onChange={(e) => {
+                  setNewTitle(e.target.value);
+                  setFormError("");
+                }}
               />
             </label>
 
@@ -176,60 +238,94 @@ export default function Home({
               <select
                 className="rounded-xl bg-muted px-3.5 py-2.5 text-sm outline-none"
                 value={targetUserId}
-                onChange={(e) => { setTargetUserId(e.target.value ? Number(e.target.value) : ''); setFormError('') }}
+                onChange={(e) => {
+                  setTargetUserId(e.target.value ? Number(e.target.value) : "");
+                  setFormError("");
+                }}
               >
                 <option value="">-- Choisir un utilisateur --</option>
                 {users.map((u) => (
-                  <option key={u.id} value={u.id}>{u.name}</option>
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                  </option>
                 ))}
               </select>
             </label>
 
             {users.length === 0 && (
-              <p className="text-xs text-secondary">Aucun autre utilisateur disponible pour démarrer une discussion.</p>
+              <p className="text-xs text-secondary">
+                Aucun autre utilisateur disponible pour démarrer une discussion.
+              </p>
             )}
 
-            {formError && <p className="text-xs text-red-600 font-medium">{formError}</p>}
+            {formError && (
+              <p className="text-xs text-red-600 font-medium">{formError}</p>
+            )}
 
             <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                className="rounded-xl px-4 py-2 text-sm text-secondary hover:bg-page"
-                onClick={() => setShowCreateModal(false)}
-              >
-                Annuler
-              </button>
-              <button
-                type="submit"
-                disabled={!newTitle.trim() || !targetUserId}
-                className="rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-40 text-white text-sm font-semibold px-4 py-2"
-              >
-                Créer
-              </button>
+<button
+  type="button"
+  disabled={creating}
+  className="rounded-xl px-4 py-2 text-sm text-secondary hover:bg-page disabled:opacity-40"
+  onClick={() => setShowCreateModal(false)}
+>
+  Annuler
+</button>
+<button
+  type="submit"
+  disabled={!newTitle.trim() || !targetUserId || creating}
+  className="rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-40 text-white text-sm font-semibold px-4 py-2 flex items-center gap-2"
+>
+  {creating && (
+    <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+  )}
+  {creating ? "Création…" : "Créer"}
+</button>
             </div>
           </form>
         </div>
       )}
     </div>
-  )
+  );
 }
 
-function Row({ c, last, active, onClick }: { c: Conversation; last?: Message; active: boolean; onClick: () => void }) {
+function Row({
+  c,
+  last,
+  active,
+  onClick,
+}: {
+  c: Conversation;
+  last?: Message;
+  active: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       onClick={onClick}
-      className={`w-full flex items-center gap-3 px-4 py-3 text-left border-b border-hairline ${active ? 'bg-brand-50' : 'hover:bg-page'}`}
+      className={`w-full flex items-center gap-3 px-4 py-3 text-left border-b border-hairline ${active ? "bg-brand-50" : "hover:bg-page"}`}
     >
       <Avatar name={c.title} />
       <div className="flex-1 min-w-0">
         <div className="flex items-center">
-          <span className="font-semibold truncate flex-1">{c.pinned ? '📌 ' : ''}{c.title}</span>
-          {last && <span className="text-xs text-secondary/70">{hour(last.time)}</span>}
+          <span className="font-semibold truncate flex-1">
+            {c.pinned ? "📌 " : ""}
+            {c.title}
+          </span>
+          {last && (
+            <span className="text-xs text-secondary/70">{hour(last.time)}</span>
+          )}
         </div>
-        <p className="text-[13px] text-secondary truncate">{last ? last.text || 'Pièce jointe' : 'Aucun message'}</p>
+        <p className="text-[13px] text-secondary truncate">
+          {last ? last.text || "Pièce jointe" : "Aucun message"}
+        </p>
       </div>
       {c.muted && <span>🔕</span>}
-      {c.unread > 0 && <span className="bg-brand text-white text-xs font-bold rounded-full px-2 py-0.5">{c.unread}</span>}
+      {c.unread > 0 && (
+        <span className="bg-brand text-white text-xs font-bold rounded-full px-2 py-0.5">
+          {c.unread}
+        </span>
+      )}
     </button>
-  )
+  );
 }

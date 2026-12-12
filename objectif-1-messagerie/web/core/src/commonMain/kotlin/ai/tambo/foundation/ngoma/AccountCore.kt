@@ -30,7 +30,7 @@ object AccountCore {
     }
 
     private fun idString(u: User): String {
-        val raw = u.id.toString().trim()
+        val raw = u.sKey.toString().trim()
         if (raw.isEmpty() || raw == "{}") return ""
         return Regex("""\d+""").find(raw)?.value ?: ""
     }
@@ -87,7 +87,7 @@ object AccountCore {
         TGate.data {
             User.tms.create(u)
         }
-        return open(u)
+        return "ok"
     }
 
     fun login(identifier: String, password: String): String {

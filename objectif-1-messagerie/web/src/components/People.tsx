@@ -68,7 +68,7 @@ function UserDetail({ user, onBack, onWrite }: { user: User; onBack: () => void;
         )}
       </div>
       <div className="p-4">
-        <h3 className="font-bold mb-3">Vidéos ({posts.length})</h3>
+        <h3 className="font-bold mb-3">Publications ({posts.length})</h3>
         {posts.length === 0 ? (
           <p className="text-sm text-secondary">Aucune vidéo publiée.</p>
         ) : (

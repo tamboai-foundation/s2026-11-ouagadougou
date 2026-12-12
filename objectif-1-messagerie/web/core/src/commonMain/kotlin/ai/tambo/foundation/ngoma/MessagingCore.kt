@@ -123,7 +123,7 @@ object MessagingCore {
         val reactionCounts = reactions
             .filter {
                 relationKey(it.message.getValue()) == message.sKey &&
-                it.emoji_.isNotBlank()
+                        it.emoji_.isNotBlank()
             }
             .groupBy { it.emoji_ }
             .mapValues { (_, items) -> JsonPrimitive(items.size) }
@@ -198,7 +198,7 @@ object MessagingCore {
         if (replyToId > 0) {
             val parent = allMessages().firstOrNull {
                 modelId(it) == replyToId.toLong() &&
-                relationKey(it.conversation.getValue()) == conversation.sKey
+                        relationKey(it.conversation.getValue()) == conversation.sKey
             }
             if (parent != null) message.replyTo.setValue(parent)
         }
@@ -271,8 +271,8 @@ object MessagingCore {
 
         val existing = allReactions().firstOrNull {
             relationKey(it.message.getValue()) == message.sKey &&
-            relationKey(it.user.getValue()) == user.sKey &&
-            it.emoji_ == emoji
+                    relationKey(it.user.getValue()) == user.sKey &&
+                    it.emoji_ == emoji
         }
 
         if (existing != null) {
@@ -336,32 +336,32 @@ object MessagingCore {
         }
         return true
     }
-
+    
     fun createConversation(title: String, targetUserId: Double): Double {
-        val user = currentUser() ?: return 0.0
-        val cleanTitle = title.trim()
-        if (cleanTitle.isEmpty()) return 0.0
+    val user = currentUser() ?: return 0.0
+    val cleanTitle = title.trim()
+    if (cleanTitle.isEmpty()) return 0.0
 
-        val targetId = targetUserId.toLong()
-        if (targetId <= 0L) return 0.0
+    val targetId = targetUserId.toLong()
+    if (targetId <= 0L) return 0.0
 
-        val targetUser = allUsers().firstOrNull {
-            matchesUser(it, targetId) && it.sKey != user.sKey
-        } ?: return 0.0
+    val targetUser = allUsers().firstOrNull {
+        matchesUser(it, targetId) && it.sKey != user.sKey
+    } ?: return 0.0
 
-        val conversation = Conversation()
-        conversation.title_ = cleanTitle
-        conversation.participants.setValue(listOf(user, targetUser))
-        conversation.unread_ = 0
-        conversation.pinned_ = false
-        conversation.muted_ = false
-        conversation.archived_ = false
+    val conversation = Conversation()
+    conversation.title_ = cleanTitle
+    conversation.participants.setValue(listOf(user, targetUser))
+    conversation.unread_ = 0
+    conversation.pinned_ = false
+    conversation.muted_ = false
+    conversation.archived_ = false
 
-        TGate.data {
-            Conversation.tms.create(conversation)
-        }
-        return modelId(conversation).toDouble()
+    TGate.data {
+        Conversation.tms.create(conversation)
     }
+    return modelId(conversation).toDouble()
+}
 }
 
 @JsExport

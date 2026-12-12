@@ -9,7 +9,7 @@ export type Tab = 'messages' | 'videos' | 'people' | 'profile'
 
 const TABS: { id: Tab; label: string; icon: string }[] = [
   { id: 'messages', label: 'Messages', icon: '💬' },
-  { id: 'videos', label: 'Vidéos', icon: '▶️' },
+  { id: 'videos', label: 'Publications', icon: '▶️' },
   { id: 'people', label: 'Personnes', icon: '👥' },
   { id: 'profile', label: 'Profil', icon: '🙂' },
 ]
