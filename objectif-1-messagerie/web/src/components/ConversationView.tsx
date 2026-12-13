@@ -25,17 +25,34 @@ export default function ConversationView({
   const fileRef = useRef<HTMLInputElement>(null)
 
   const sessionUserId = currentUserId ?? tmCurrentUserId() ?? ME
+  const peerName = conv.peerName?.trim() || conv.title
+  const showSubTitle = Boolean(conv.peerName?.trim() && conv.title && conv.title !== conv.peerName)
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
     bridge.markRead(conv.id)
   }, [messages.length, conv.id, bridge])
 
+  function isOwnedByCurrentUser(m: Message): boolean {
+    const candidates = [currentUserId, tmCurrentUserId(), sessionUserId, ME].filter(
+      (id): id is number => typeof id === 'number' && !Number.isNaN(id) && id > 0,
+    )
+    if (candidates.includes(m.authorId)) return true
+    return m.authorId === 0 && candidates.length > 0
+  }
+
   function submit() {
     const text = input.trim()
     if (!text) return
     if (editing) {
-      console.log('[MsgEdit]', { msgId: editing.id, authorId: editing.authorId, sessionUserId, ME, text })
+      console.log('[MsgEdit]', {
+        msgId: editing.id,
+        authorId: editing.authorId,
+        sessionUserId,
+        currentUserId,
+        ME,
+        text,
+      })
       bridge.edit(editing.id, text)
       setTick((t) => t + 1)
     } else {
@@ -48,7 +65,13 @@ export default function ConversationView({
   }
 
   function handleDelete(m: Message) {
-    console.log('[MsgRemove]', { msgId: m.id, authorId: m.authorId, sessionUserId, ME })
+    console.log('[MsgRemove]', {
+      msgId: m.id,
+      authorId: m.authorId,
+      sessionUserId,
+      currentUserId,
+      ME,
+    })
     bridge.remove(m.id)
     setMenuFor(null)
     setTick((t) => t + 1)
@@ -59,8 +82,13 @@ export default function ConversationView({
   return (
     <div className="h-full flex flex-col">
       <header className="flex items-center gap-3 bg-white border-b border-hairline px-4 py-2.5 relative">
-        <Avatar name={conv.title} size={40} />
-        <h2 className="font-bold text-[17px] flex-1">{conv.title}</h2>
+        <Avatar name={peerName} size={40} />
+        <div className="flex-1 min-w-0">
+          <h2 className="font-bold text-[17px] truncate">{peerName}</h2>
+          {showSubTitle && (
+            <p className="text-xs text-secondary truncate">({conv.title})</p>
+          )}
+        </div>
         <button className="text-xl px-2" onClick={() => setHeaderMenu(!headerMenu)}>⋮</button>
         {headerMenu && (
           <div className="absolute right-3 top-14 z-10 bg-white rounded-xl shadow-lg border border-hairline py-1 w-56 text-sm">
@@ -79,18 +107,28 @@ export default function ConversationView({
 
       <div className="flex-1 overflow-y-auto px-4 py-3 flex flex-col gap-1.5">
         {messages.map((m) => {
-          const mine =
-            m.authorId === sessionUserId ||
-            m.authorId === ME ||
-            (currentUserId !== undefined && m.authorId === currentUserId)
-          const canManage = !m.deleted && (mine || m.authorId === 0)
+          const mine = isOwnedByCurrentUser(m)
+          const canManage = !m.deleted && mine
           const quoted = m.replyToId ? messages.find((x) => x.id === m.replyToId) : undefined
           return (
             <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
               <div className={`relative flex flex-col ${mine ? 'items-end' : 'items-start'}`}>
                 <button
                   disabled={m.deleted}
-                  onClick={() => setMenuFor(menuFor === m.id ? null : m.id)}
+                  onClick={() => {
+                    const next = menuFor === m.id ? null : m.id
+                    console.log('[MsgMenu]', {
+                      msgId: m.id,
+                      authorId: m.authorId,
+                      sessionUserId,
+                      currentUserId,
+                      ME,
+                      mine,
+                      canManage,
+                      deleted: m.deleted,
+                    })
+                    setMenuFor(next)
+                  }}
                   className={`max-w-[460px] text-left rounded-2xl px-3 py-2 ${mine ? 'bg-brand text-white' : 'bg-white text-ink'}`}
                 >
                   {quoted && <p className="text-xs opacity-75 truncate mb-1">{quoted.text || 'Message supprimé'}</p>}

@@ -4,7 +4,7 @@ import { Avatar, useBridge } from './Home'
 import { PostMiniature } from './VideoFeed'
 
 /** Gestion des utilisateurs (M1 SI, module 1) : voir les utilisateurs, rechercher, ouvrir un profil, écrire à quelqu'un. */
-export default function People({ onWrite }: { onWrite: (name: string) => void }) {
+export default function People({ onWrite }: { onWrite: (user: User) => void }) {
   const [query, setQuery] = useState('')
   const [selected, setSelected] = useState<number | null>(null)
   const users = useBridge(accountBridge, () => accountBridge.users(query))
@@ -51,7 +51,7 @@ export default function People({ onWrite }: { onWrite: (name: string) => void })
   )
 }
 
-function UserDetail({ user, onBack, onWrite }: { user: User; onBack: () => void; onWrite: (name: string) => void }) {
+function UserDetail({ user, onBack, onWrite }: { user: User; onBack: () => void; onWrite: (user: User) => void }) {
   const posts = useBridge(videoBridge, () => videoBridge.userPosts(user.id))
   return (
     <div className="h-full overflow-y-auto">
@@ -62,7 +62,7 @@ function UserDetail({ user, onBack, onWrite }: { user: User; onBack: () => void;
         <p className="text-secondary text-sm text-center max-w-md">{user.bio || 'Pas de description'}</p>
         {user.joinedAt && <p className="text-xs text-secondary/70">Membre depuis le {new Date(user.joinedAt).toLocaleDateString('fr-FR')}</p>}
         {user.id !== ME && (
-          <button className="mt-2 rounded-xl bg-brand hover:bg-brand-dark text-white font-semibold px-5 py-2.5" onClick={() => onWrite(user.name)}>
+          <button className="mt-2 rounded-xl bg-brand hover:bg-brand-dark text-white font-semibold px-5 py-2.5" onClick={() => onWrite(user)}>
             Écrire un message
           </button>
         )}
@@ -70,7 +70,7 @@ function UserDetail({ user, onBack, onWrite }: { user: User; onBack: () => void;
       <div className="p-4">
         <h3 className="font-bold mb-3">Publications ({posts.length})</h3>
         {posts.length === 0 ? (
-          <p className="text-sm text-secondary">Aucune vidéo publiée.</p>
+          <p className="text-sm text-secondary">Aucune publication.</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {posts.map((p) => <PostMiniature key={p.id} post={p} />)}

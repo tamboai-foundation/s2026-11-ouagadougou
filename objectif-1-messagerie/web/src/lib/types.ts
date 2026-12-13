@@ -25,6 +25,8 @@ export type Message = {
 export type Conversation = {
   id: number
   title: string
+  peerId?: number
+  peerName?: string
   unread: number
   pinned: boolean
   muted: boolean
