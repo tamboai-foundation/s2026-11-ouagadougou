@@ -85,17 +85,26 @@ object MessagingCore {
         return allMessages().firstOrNull { modelId(it) == target }
     }
 
-    private fun conversationJson(conversation: Conversation): JsonObject =
-        JsonObject(
+    private fun conversationJson(conversation: Conversation, currentUser: User?, users: List<User>): JsonObject {
+        val peer = users.firstOrNull { u ->
+            u.sKey != currentUser?.sKey && u.sKey in conversation.participants.ids
+        }
+        val peerId = peer?.let { publicUserId(it).takeIf { id -> id > 0L } ?: modelId(it) } ?: 0L
+        val peerName = peer?.name_?.takeIf { it.isNotBlank() } ?: ""
+
+        return JsonObject(
             mapOf(
                 "id" to JsonPrimitive(modelId(conversation)),
                 "title" to JsonPrimitive(conversation.title_),
+                "peerId" to JsonPrimitive(peerId),
+                "peerName" to JsonPrimitive(peerName),
                 "unread" to JsonPrimitive(conversation.unread_),
                 "pinned" to JsonPrimitive(conversation.pinned_),
                 "muted" to JsonPrimitive(conversation.muted_),
                 "archived" to JsonPrimitive(conversation.archived_)
             )
         )
+    }
 
     private fun messageJson(
         message: Message,
@@ -146,11 +155,12 @@ object MessagingCore {
 
     fun conversations(): String {
         val user = currentUser() ?: return "[]"
+        val users = allUsers()
 
         return JsonArray(
             allConversations()
                 .filter { canAccess(it, user) }
-                .map { conversationJson(it) }
+                .map { conversationJson(it, user, users) }
         ).toString()
     }
 
@@ -336,32 +346,32 @@ object MessagingCore {
         }
         return true
     }
-    
+
     fun createConversation(title: String, targetUserId: Double): Double {
-    val user = currentUser() ?: return 0.0
-    val cleanTitle = title.trim()
-    if (cleanTitle.isEmpty()) return 0.0
+        val user = currentUser() ?: return 0.0
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty()) return 0.0
 
-    val targetId = targetUserId.toLong()
-    if (targetId <= 0L) return 0.0
+        val targetId = targetUserId.toLong()
+        if (targetId <= 0L) return 0.0
 
-    val targetUser = allUsers().firstOrNull {
-        matchesUser(it, targetId) && it.sKey != user.sKey
-    } ?: return 0.0
+        val targetUser = allUsers().firstOrNull {
+            matchesUser(it, targetId) && it.sKey != user.sKey
+        } ?: return 0.0
 
-    val conversation = Conversation()
-    conversation.title_ = cleanTitle
-    conversation.participants.setValue(listOf(user, targetUser))
-    conversation.unread_ = 0
-    conversation.pinned_ = false
-    conversation.muted_ = false
-    conversation.archived_ = false
+        val conversation = Conversation()
+        conversation.title_ = cleanTitle
+        conversation.participants.setValue(listOf(user, targetUser))
+        conversation.unread_ = 0
+        conversation.pinned_ = false
+        conversation.muted_ = false
+        conversation.archived_ = false
 
-    TGate.data {
-        Conversation.tms.create(conversation)
+        TGate.data {
+            Conversation.tms.create(conversation)
+        }
+        return modelId(conversation).toDouble()
     }
-    return modelId(conversation).toDouble()
-}
 }
 
 @JsExport

@@ -38,6 +38,10 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
   );
 }
 
+function peerLabel(c: Conversation): string {
+  return c.peerName?.trim() || c.title;
+}
+
 export default function Home({
   user,
   bridge,
@@ -73,27 +77,25 @@ export default function Home({
       if (filter === "Épinglées") return c.pinned;
       return true;
     })
-    .filter((c) => c.title.toLowerCase().includes(query.toLowerCase()))
+    .filter((c) => {
+      const q = query.toLowerCase();
+      return (
+        c.title.toLowerCase().includes(q) ||
+        (c.peerName ?? "").toLowerCase().includes(q)
+      );
+    })
     .sort((a, b) => Number(b.pinned) - Number(a.pinned));
 
   const current = convs.find((c) => c.id === selected);
 
   useEffect(() => {
     if (!openChatWith) return;
-    const existing = bridge
-      .conversations()
-      .find((c) => c.title === openChatWith.name);
-    if (existing) {
-      setSelected(existing.id);
-    } else {
-      const createdId = bridge.createConversation(
-        openChatWith.name,
-        openChatWith.id,
-      );
-      if (createdId > 0) setSelected(createdId);
-    }
+    setNewTitle("");
+    setTargetUserId(openChatWith.id);
+    setFormError("");
+    setShowCreateModal(true);
     onChatOpened?.();
-  }, [openChatWith, bridge, onChatOpened]);
+  }, [openChatWith, onChatOpened]);
 
   function openCreateModal() {
     setNewTitle("");
@@ -103,9 +105,7 @@ export default function Home({
   }
 
   async function handleCreateConversation(e: React.FormEvent) {
-    setCreating(true);
     e.preventDefault();
-
     const cleanTitle = newTitle.trim();
 
     if (!cleanTitle) {
@@ -118,14 +118,13 @@ export default function Home({
       return;
     }
 
-     
+    setCreating(true);
     try {
       const createdId = bridge.createConversation(
         cleanTitle,
         Number(targetUserId),
       );
 
-      // Le core applique l'écriture avec un léger délai : on attend que la conversation apparaisse
       let found = createdId > 0 ? createdId : 0;
       for (let i = 0; i < 10 && !found; i++) {
         await new Promise((r) => setTimeout(r, 100));
@@ -223,6 +222,7 @@ export default function Home({
               Nom de la conversation
               <input
                 type="text"
+                autoFocus
                 className="rounded-xl bg-muted px-3.5 py-2.5 text-sm outline-none"
                 placeholder="Ex. Projet NGoma"
                 value={newTitle}
@@ -263,24 +263,24 @@ export default function Home({
             )}
 
             <div className="flex justify-end gap-2 pt-1">
-<button
-  type="button"
-  disabled={creating}
-  className="rounded-xl px-4 py-2 text-sm text-secondary hover:bg-page disabled:opacity-40"
-  onClick={() => setShowCreateModal(false)}
->
-  Annuler
-</button>
-<button
-  type="submit"
-  disabled={!newTitle.trim() || !targetUserId || creating}
-  className="rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-40 text-white text-sm font-semibold px-4 py-2 flex items-center gap-2"
->
-  {creating && (
-    <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
-  )}
-  {creating ? "Création…" : "Créer"}
-</button>
+              <button
+                type="button"
+                disabled={creating}
+                className="rounded-xl px-4 py-2 text-sm text-secondary hover:bg-page disabled:opacity-40"
+                onClick={() => setShowCreateModal(false)}
+              >
+                Annuler
+              </button>
+              <button
+                type="submit"
+                disabled={!newTitle.trim() || !targetUserId || creating}
+                className="rounded-xl bg-brand hover:bg-brand-dark disabled:opacity-40 text-white text-sm font-semibold px-4 py-2 flex items-center gap-2"
+              >
+                {creating && (
+                  <span className="w-4 h-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                )}
+                {creating ? "Création…" : "Créer"}
+              </button>
             </div>
           </form>
         </div>
@@ -300,17 +300,21 @@ function Row({
   active: boolean;
   onClick: () => void;
 }) {
+  const mainName = peerLabel(c);
+  const showSubTitle = Boolean(c.peerName?.trim() && c.title && c.title !== c.peerName);
+
   return (
     <button
       onClick={onClick}
       className={`w-full flex items-center gap-3 px-4 py-3 text-left border-b border-hairline ${active ? "bg-brand-50" : "hover:bg-page"}`}
     >
-      <Avatar name={c.title} />
+      <Avatar name={mainName} />
       <div className="flex-1 min-w-0">
-        <div className="flex items-center">
+        <div className="flex items-center gap-1">
           <span className="font-semibold truncate flex-1">
             {c.pinned ? "📌 " : ""}
-            {c.title}
+            {mainName}
+            {showSubTitle ? ` (${c.title})` : ""}
           </span>
           {last && (
             <span className="text-xs text-secondary/70">{hour(last.time)}</span>
