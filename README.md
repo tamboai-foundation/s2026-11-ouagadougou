@@ -37,4 +37,5 @@ Posez vos questions à votre Team Lead, puis à la formation (contact@tamboai.co
 -Test Git :Charles PAGAWA
 - Test Git : RAMSES NIMPA
 - Test Git : Manuella Stephy Fokou Djontu
-- Test Git:Pharelle Effou
+- Test Git:Pharelle Effou- Test Git : Rafanomezantsoa Crescent Berthieu Victorien
+- Test Git : Rafanomezantsoa Crescent Berthieu Victorien
