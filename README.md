@@ -40,3 +40,4 @@ Posez vos questions à votre Team Lead, puis à la formation (contact@tamboai.co
 - Test Git:Pharelle Effou
 - Test Git : Olivier Nasolombolatiana RAJAONARIVO
 - Test Git : Rafanomezantsoa Crescent Berthieu Victorien
+- Test Git : Mohamed Kalifa
