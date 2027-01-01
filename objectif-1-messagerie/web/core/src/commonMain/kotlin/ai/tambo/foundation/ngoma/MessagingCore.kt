@@ -3,6 +3,7 @@
 package ai.tambo.foundation.ngoma
 
 import ai.tambo.foundation.ngoma.models.Conversation
+import ai.tambo.foundation.ngoma.models.ConversationMember
 import ai.tambo.foundation.ngoma.models.Message
 import ai.tambo.foundation.ngoma.models.MessageReaction
 import ai.tambo.foundation.ngoma.models.Session
@@ -24,6 +25,9 @@ import kotlin.js.JsName
 
 object MessagingCore {
 
+    private fun memberPairKey(conversation: Conversation, user: User): String =
+        "${modelId(conversation)}:${user.sKey}"
+
     private fun allUsers(): List<User> =
         User.tms.with(User()).lazy().filter().coreBuild().toList()
 
@@ -32,6 +36,9 @@ object MessagingCore {
 
     private fun allConversations(): List<Conversation> =
         Conversation.tms.with(Conversation()).lazy().filter().coreBuild().toList()
+
+    private fun allMembers(): List<ConversationMember> =
+        ConversationMember.tms.with(ConversationMember()).lazy().filter().coreBuild().toList()
 
     private fun allMessages(): List<Message> =
         Message.tms.with(Message()).lazy().filter().coreBuild().toList()
@@ -57,6 +64,11 @@ object MessagingCore {
             }
         }
 
+    private fun messageTimeMs(message: Message): Long = timeFieldToMs(message.time_)
+
+    private fun lastReadAtMs(member: ConversationMember?): Long =
+        timeFieldToMs(member?.lastReadAt_)
+
     private fun currentUser(): User? {
         val session = allSessions().lastOrNull() ?: return null
         val relation = session.user.getValue()
@@ -64,7 +76,7 @@ object MessagingCore {
         if (relation is User) return relation
 
         val key = relationKey(relation) ?: return null
-        return allUsers().firstOrNull { it.sKey == key || publicUserId(it) == key || modelId(it) == key }
+        return allUsers().firstOrNull { matchesUser(it, key) }
     }
 
     private fun matchesUser(user: User, candidateKey: Long?): Boolean {
@@ -72,25 +84,77 @@ object MessagingCore {
         return user.sKey == candidateKey || publicUserId(user) == candidateKey || modelId(user) == candidateKey
     }
 
-    private fun canAccess(conversation: Conversation, user: User): Boolean =
-        user.sKey in conversation.participants.ids
-
-    private fun accessibleConversation(id: Double, user: User): Conversation? =
-        allConversations().firstOrNull {
-            modelId(it) == id.toLong() && canAccess(it, user)
+    private fun findMember(
+        conversation: Conversation,
+        user: User,
+        members: List<ConversationMember> = allMembers()
+    ): ConversationMember? {
+        val expectedPair = memberPairKey(conversation, user)
+        return members.firstOrNull { m ->
+            m.pairKey_ == expectedPair || (
+                relationKey(m.conversation.getValue()) == conversation.sKey &&
+                    matchesUser(user, relationKey(m.user.getValue()))
+                )
         }
+    }
+
+    private fun canAccess(
+        conversation: Conversation,
+        user: User,
+        members: List<ConversationMember> = allMembers()
+    ): Boolean = findMember(conversation, user, members) != null
+
+    private fun accessibleConversation(id: Double, user: User): Conversation? {
+        val members = allMembers()
+        return allConversations().firstOrNull {
+            modelId(it) == id.toLong() && canAccess(it, user, members)
+        }
+    }
 
     private fun findMessageById(messageId: Double): Message? {
         val target = messageId.toLong()
         return allMessages().firstOrNull { modelId(it) == target }
     }
 
-    private fun conversationJson(conversation: Conversation, currentUser: User?, users: List<User>): JsonObject {
+    private fun computeUnreadCount(
+        conversation: Conversation,
+        user: User,
+        messages: List<Message>,
+        member: ConversationMember?
+    ): Int {
+        val readAt = lastReadAtMs(member)
+        return messages.count { msg ->
+            !msg.deleted_ &&
+                relationKey(msg.conversation.getValue()) == conversation.sKey &&
+                relationKey(msg.author.getValue())?.let { !matchesUser(user, it) } == true &&
+                messageTimeMs(msg) > readAt
+        }
+    }
+
+    private fun conversationJson(
+        conversation: Conversation,
+        currentUser: User?,
+        users: List<User>,
+        members: List<ConversationMember>,
+        messages: List<Message>
+    ): JsonObject {
+        val convMemberKeys = members
+            .filter { relationKey(it.conversation.getValue()) == conversation.sKey }
+            .mapNotNull { relationKey(it.user.getValue()) }
+            .toSet()
+
         val peer = users.firstOrNull { u ->
-            u.sKey != currentUser?.sKey && u.sKey in conversation.participants.ids
+            u.sKey != currentUser?.sKey && (u.sKey in convMemberKeys || matchesUser(u, convMemberKeys.firstOrNull { k -> k != currentUser?.sKey }))
         }
         val peerId = peer?.let { publicUserId(it).takeIf { id -> id > 0L } ?: modelId(it) } ?: 0L
         val peerName = peer?.name_?.takeIf { it.isNotBlank() } ?: ""
+
+        val member = currentUser?.let { findMember(conversation, it, members) }
+        val unreadCount = if (currentUser != null) {
+            computeUnreadCount(conversation, currentUser, messages, member)
+        } else {
+            0
+        }
 
         return JsonObject(
             mapOf(
@@ -98,10 +162,11 @@ object MessagingCore {
                 "title" to JsonPrimitive(conversation.title_),
                 "peerId" to JsonPrimitive(peerId),
                 "peerName" to JsonPrimitive(peerName),
-                "unread" to JsonPrimitive(conversation.unread_),
-                "pinned" to JsonPrimitive(conversation.pinned_),
-                "muted" to JsonPrimitive(conversation.muted_),
-                "archived" to JsonPrimitive(conversation.archived_)
+                "unread" to JsonPrimitive(unreadCount),
+                "lastReadAt" to JsonPrimitive(lastReadAtMs(member).toDouble()),
+                "pinned" to JsonPrimitive(member?.pinned_ ?: false),
+                "muted" to JsonPrimitive(member?.muted_ ?: false),
+                "archived" to JsonPrimitive(member?.archived_ ?: false)
             )
         )
     }
@@ -129,11 +194,17 @@ object MessagingCore {
             .firstOrNull { it.sKey == replyKey }
             ?.let { modelId(it) } ?: 0L
 
-        val reactionCounts = reactions
+        val uniqueReactions = reactions
             .filter {
                 relationKey(it.message.getValue()) == message.sKey &&
-                        it.emoji_.isNotBlank()
+                    it.emoji_.isNotBlank()
             }
+            .distinctBy { reaction ->
+                val rUserKey = relationKey(reaction.user.getValue()) ?: modelId(reaction)
+                "$rUserKey:${reaction.emoji_}"
+            }
+
+        val reactionCounts = uniqueReactions
             .groupBy { it.emoji_ }
             .mapValues { (_, items) -> JsonPrimitive(items.size) }
 
@@ -143,7 +214,7 @@ object MessagingCore {
                 "conversationId" to JsonPrimitive(conversationId),
                 "authorId" to JsonPrimitive(authorId),
                 "text" to JsonPrimitive(message.text_),
-                "time" to JsonPrimitive(message.time_.toDoubleOrNull() ?: 0.0),
+                "time" to JsonPrimitive(messageTimeMs(message).toDouble()),
                 "replyToId" to JsonPrimitive(replyToId),
                 "edited" to JsonPrimitive(message.edited_),
                 "deleted" to JsonPrimitive(message.deleted_),
@@ -156,19 +227,22 @@ object MessagingCore {
     fun conversations(): String {
         val user = currentUser() ?: return "[]"
         val users = allUsers()
+        val members = allMembers()
+        val messages = allMessages()
 
         return JsonArray(
             allConversations()
-                .filter { canAccess(it, user) }
-                .map { conversationJson(it, user, users) }
+                .filter { canAccess(it, user, members) }
+                .map { conversationJson(it, user, users, members, messages) }
         ).toString()
     }
 
     fun messages(conversationId: Double): String {
         val user = currentUser() ?: return "[]"
         val conversations = allConversations()
+        val members = allMembers()
         val conversation = conversations.firstOrNull {
-            modelId(it) == conversationId.toLong() && canAccess(it, user)
+            modelId(it) == conversationId.toLong() && canAccess(it, user, members)
         } ?: return "[]"
 
         val messages = allMessages()
@@ -179,9 +253,9 @@ object MessagingCore {
             .filter {
                 relationKey(it.conversation.getValue()) == conversation.sKey
             }
-            .sortedBy {
-                it.time_.toDoubleOrNull() ?: 0.0
-            }
+            .sortedWith(
+                compareBy<Message>({ messageTimeMs(it) }, { modelId(it) })
+            )
             .map {
                 messageJson(it, conversations, users, messages, reactions)
             }
@@ -198,17 +272,18 @@ object MessagingCore {
         val user = currentUser() ?: return 0.0
         val conversation = accessibleConversation(conversationId, user) ?: return 0.0
 
+        val nowMs = Clock.System.now().toEpochMilliseconds()
         val message = Message()
         message.conversation.setValue(conversation)
         message.author.setValue(user)
         message.text_ = text
-        message.time_ = Clock.System.now().toEpochMilliseconds().toString()
+        message.time_ = msToLocalDateTime(nowMs)
         message.attachment_ = attachment
 
         if (replyToId > 0) {
             val parent = allMessages().firstOrNull {
                 modelId(it) == replyToId.toLong() &&
-                        relationKey(it.conversation.getValue()) == conversation.sKey
+                    relationKey(it.conversation.getValue()) == conversation.sKey
             }
             if (parent != null) message.replyTo.setValue(parent)
         }
@@ -216,6 +291,16 @@ object MessagingCore {
         TGate.data {
             Message.tms.create(message)
         }
+
+        val member = findMember(conversation, user)
+        if (member != null) {
+            val nextRead = maxOf(lastReadAtMs(member), nowMs)
+            member.lastReadAt_ = msToLocalDateTime(nextRead)
+            TGate.data {
+                ConversationMember.tms.update(member)
+            }
+        }
+
         return modelId(message).toDouble()
     }
 
@@ -228,13 +313,14 @@ object MessagingCore {
         if (message.deleted_) return false
 
         val authorKey = relationKey(message.author.getValue())
-        if (authorKey != null && authorKey != 0L && !matchesUser(user, authorKey)) {
+        if (authorKey == null || authorKey == 0L || !matchesUser(user, authorKey)) {
             return false
         }
 
         val convKey = relationKey(message.conversation.getValue()) ?: return false
+        val members = allMembers()
         allConversations().firstOrNull {
-            it.sKey == convKey && canAccess(it, user)
+            it.sKey == convKey && canAccess(it, user, members)
         } ?: return false
 
         message.text_ = cleanText
@@ -250,13 +336,14 @@ object MessagingCore {
         val message = findMessageById(messageId) ?: return false
 
         val authorKey = relationKey(message.author.getValue())
-        if (authorKey != null && authorKey != 0L && !matchesUser(user, authorKey)) {
+        if (authorKey == null || authorKey == 0L || !matchesUser(user, authorKey)) {
             return false
         }
 
         val convKey = relationKey(message.conversation.getValue()) ?: return false
+        val members = allMembers()
         allConversations().firstOrNull {
-            it.sKey == convKey && canAccess(it, user)
+            it.sKey == convKey && canAccess(it, user, members)
         } ?: return false
 
         message.text_ = ""
@@ -269,32 +356,36 @@ object MessagingCore {
 
     fun react(messageId: Double, emoji: String): Boolean {
         val user = currentUser() ?: return false
-        if (emoji.isBlank()) return false
+        val cleanEmoji = emoji.trim()
+        if (cleanEmoji.isEmpty()) return false
 
         val message = findMessageById(messageId) ?: return false
-        val convKey = relationKey(message.conversation.getValue()) ?: return false
-        allConversations().firstOrNull {
-            it.sKey == convKey && canAccess(it, user)
-        } ?: return false
-
         if (message.deleted_) return false
 
-        val existing = allReactions().firstOrNull {
+        val convKey = relationKey(message.conversation.getValue()) ?: return false
+        val members = allMembers()
+        allConversations().firstOrNull {
+            it.sKey == convKey && canAccess(it, user, members)
+        } ?: return false
+
+        val matching = allReactions().filter {
             relationKey(it.message.getValue()) == message.sKey &&
-                    relationKey(it.user.getValue()) == user.sKey &&
-                    it.emoji_ == emoji
+                matchesUser(user, relationKey(it.user.getValue())) &&
+                it.emoji_ == cleanEmoji
         }
 
-        if (existing != null) {
-            existing.emoji_ = ""
-            TGate.data {
-                MessageReaction.tms.update(existing)
+        if (matching.isNotEmpty()) {
+            matching.forEach { reaction ->
+                reaction.emoji_ = ""
+                TGate.data {
+                    MessageReaction.tms.update(reaction)
+                }
             }
         } else {
             val reaction = MessageReaction()
             reaction.message.setValue(message)
             reaction.user.setValue(user)
-            reaction.emoji_ = emoji
+            reaction.emoji_ = cleanEmoji
             TGate.data {
                 MessageReaction.tms.create(reaction)
             }
@@ -306,10 +397,12 @@ object MessagingCore {
     fun markRead(conversationId: Double): Boolean {
         val user = currentUser() ?: return false
         val conversation = accessibleConversation(conversationId, user) ?: return false
+        val member = findMember(conversation, user) ?: return false
 
-        conversation.unread_ = 0
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        member.lastReadAt_ = msToLocalDateTime(maxOf(lastReadAtMs(member), nowMs))
         TGate.data {
-            Conversation.tms.update(conversation)
+            ConversationMember.tms.update(member)
         }
         return true
     }
@@ -317,10 +410,11 @@ object MessagingCore {
     fun setPinned(conversationId: Double, value: Boolean): Boolean {
         val user = currentUser() ?: return false
         val conversation = accessibleConversation(conversationId, user) ?: return false
+        val member = findMember(conversation, user) ?: return false
 
-        conversation.pinned_ = value
+        member.pinned_ = value
         TGate.data {
-            Conversation.tms.update(conversation)
+            ConversationMember.tms.update(member)
         }
         return true
     }
@@ -328,10 +422,11 @@ object MessagingCore {
     fun setMuted(conversationId: Double, value: Boolean): Boolean {
         val user = currentUser() ?: return false
         val conversation = accessibleConversation(conversationId, user) ?: return false
+        val member = findMember(conversation, user) ?: return false
 
-        conversation.muted_ = value
+        member.muted_ = value
         TGate.data {
-            Conversation.tms.update(conversation)
+            ConversationMember.tms.update(member)
         }
         return true
     }
@@ -339,10 +434,11 @@ object MessagingCore {
     fun setArchived(conversationId: Double, value: Boolean): Boolean {
         val user = currentUser() ?: return false
         val conversation = accessibleConversation(conversationId, user) ?: return false
+        val member = findMember(conversation, user) ?: return false
 
-        conversation.archived_ = value
+        member.archived_ = value
         TGate.data {
-            Conversation.tms.update(conversation)
+            ConversationMember.tms.update(member)
         }
         return true
     }
@@ -361,15 +457,25 @@ object MessagingCore {
 
         val conversation = Conversation()
         conversation.title_ = cleanTitle
-        conversation.participants.setValue(listOf(user, targetUser))
-        conversation.unread_ = 0
-        conversation.pinned_ = false
-        conversation.muted_ = false
-        conversation.archived_ = false
-
         TGate.data {
             Conversation.tms.create(conversation)
         }
+
+        val nowMs = Clock.System.now().toEpochMilliseconds()
+        listOf(user to nowMs, targetUser to 0L).forEach { (participant, initialReadAt) ->
+            val member = ConversationMember()
+            member.conversation.setValue(conversation)
+            member.user.setValue(participant)
+            member.pairKey_ = memberPairKey(conversation, participant)
+            member.pinned_ = false
+            member.muted_ = false
+            member.archived_ = false
+            member.lastReadAt_ = msToLocalDateTime(initialReadAt)
+            TGate.data {
+                ConversationMember.tms.create(member)
+            }
+        }
+
         return modelId(conversation).toDouble()
     }
 }

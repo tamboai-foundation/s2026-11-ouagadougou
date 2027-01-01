@@ -1,7 +1,7 @@
 ﻿package ai.tambo.foundation.ngoma.models
 
 import ai.tambo.tmodeler.field.advanced.ModelField
-import ai.tambo.tmodeler.field.common.TextField
+import ai.tambo.tmodeler.field.advanced.TimeField
 import ai.tambo.tmodeler.model.TModel
 import ai.tambo.tmodeler.model.TMignore
 import ai.tambo.tmodeler.ms.Tms
@@ -10,7 +10,7 @@ import ai.tambo.tmodeler.ms.Tms
 class Session : TModel<Session>() {
 
     var user = ModelField(User::class)
-    var openedAt = TextField().default("0")
+    var openedAt = TimeField()
 
     @TMignore var openedAt_ by openedAt
 
@@ -18,3 +18,4 @@ class Session : TModel<Session>() {
         val tms by lazy { Tms(Session::class) }
     }
 }
+

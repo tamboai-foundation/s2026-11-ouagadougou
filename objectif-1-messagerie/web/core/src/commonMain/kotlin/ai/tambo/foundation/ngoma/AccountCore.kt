@@ -5,6 +5,7 @@ package ai.tambo.foundation.ngoma
 import ai.tambo.foundation.ngoma.models.Session
 import ai.tambo.foundation.ngoma.models.User
 import ai.tambo.tmodeler.model.TBaseModel
+import ai.tambo.tmodeler.ms.ext.coreBuild
 import ai.tambo.tmodeler.ms.ext.create
 import ai.tambo.tmodeler.ms.ext.delete
 import ai.tambo.tmodeler.ms.ext.filter
@@ -23,10 +24,13 @@ object AccountCore {
     private fun allUsers(): List<User> = User.tms.with(User()).lazy().filter().coreBuild().toList()
     private fun allSessions(): List<Session> = Session.tms.with(Session()).lazy().filter().coreBuild().toList()
 
-    private fun hash(identifier: String, password: String): String {
-        var h = 1125899906842597L
-        for (c in "ngoma|$identifier|$password") h = 31 * h + c.code
-        return h.toString(16)
+    private fun constantTimeEquals(a: String, b: String): Boolean {
+        if (a.length != b.length) return false
+        var diff = 0
+        for (i in a.indices) {
+            diff = diff or (a[i].code xor b[i].code)
+        }
+        return diff == 0
     }
 
     private fun idString(u: User): String {
@@ -40,7 +44,7 @@ object AccountCore {
             "id" to JsonPrimitive(idString(u).toDoubleOrNull() ?: 0.0),
             "name" to JsonPrimitive(u.name_),
             "bio" to JsonPrimitive(u.bio_),
-            "joinedAt" to JsonPrimitive(u.joinedAt_.toDoubleOrNull() ?: 0.0),
+            "joinedAt" to JsonPrimitive(timeFieldToMs(u.joinedAt_).toDouble()),
             "status" to JsonPrimitive(u.status_),
         )
     ).toString()
@@ -69,31 +73,56 @@ object AccountCore {
         }
         val s = Session()
         s.user.setValue(u)
-        s.openedAt_ = Clock.System.now().toEpochMilliseconds().toString()
+        s.openedAt_ = msToLocalDateTime(Clock.System.now().toEpochMilliseconds())
         TGate.data {
             Session.tms.create(s)
         }
         return json(u)
     }
 
-    fun register(name: String, identifier: String, password: String, nowMs: Double): String {
+    fun register(
+        name: String,
+        identifier: String,
+        passwordDigest: String,
+        passwordSalt: String,
+        nowMs: Double
+    ): String {
         val id = identifier.trim().lowercase()
-        if (id.isEmpty() || password.isEmpty() || allUsers().any { it.identifier_ == id }) return ""
+        val digest = passwordDigest.trim().lowercase()
+        val salt = passwordSalt.trim()
+        if (id.isEmpty() || digest.isEmpty() || salt.isEmpty()) return ""
+        if (allUsers().any { it.identifier_.trim().lowercase() == id }) return ""
+
         val u = User()
         u.name_ = name.trim().ifEmpty { id }
         u.identifier_ = id
-        u.passwordHash_ = hash(id, password)
-        u.joinedAt_ = nowMs.toLong().toString()
+        u.passwordHash_ = digest
+        u.passwordSalt_ = salt
+        u.joinedAt_ = msToLocalDateTime(nowMs.toLong())
         TGate.data {
             User.tms.create(u)
         }
         return "ok"
     }
 
-    fun login(identifier: String, password: String): String {
+    fun authSalt(identifier: String): String {
         val id = identifier.trim().lowercase()
-        val u = allUsers().firstOrNull { it.identifier_ == id && it.passwordHash_ == hash(id, password) } ?: return ""
+        if (id.isEmpty()) return ""
+        val u = allUsers().firstOrNull { it.identifier_.trim().lowercase() == id } ?: return ""
         if (u.status_ == "suspended") return ""
+        return u.passwordSalt_
+    }
+
+    fun login(identifier: String, passwordDigest: String): String {
+        val id = identifier.trim().lowercase()
+        val digest = passwordDigest.trim().lowercase()
+        if (id.isEmpty() || digest.isEmpty()) return ""
+
+        val u = allUsers().firstOrNull { it.identifier_.trim().lowercase() == id } ?: return ""
+        if (u.status_ == "suspended") return ""
+        if (u.passwordSalt_.isBlank() || u.passwordHash_.isBlank()) return ""
+        if (!constantTimeEquals(u.passwordHash_.trim().lowercase(), digest)) return ""
+
         return open(u)
     }
 
@@ -127,10 +156,20 @@ object AccountCore {
 }
 
 @JsExport @JsName("ngomaRegister")
-fun ngomaRegister(name: String, identifier: String, password: String, nowMs: Double): String = AccountCore.register(name, identifier, password, nowMs)
+fun ngomaRegister(
+    name: String,
+    identifier: String,
+    passwordDigest: String,
+    passwordSalt: String,
+    nowMs: Double
+): String = AccountCore.register(name, identifier, passwordDigest, passwordSalt, nowMs)
+
+@JsExport @JsName("ngomaAuthSalt")
+fun ngomaAuthSalt(identifier: String): String = AccountCore.authSalt(identifier)
 
 @JsExport @JsName("ngomaLogin")
-fun ngomaLogin(identifier: String, password: String): String = AccountCore.login(identifier, password)
+fun ngomaLogin(identifier: String, passwordDigest: String): String =
+    AccountCore.login(identifier, passwordDigest)
 
 @JsExport @JsName("ngomaRestoreSession")
 fun ngomaRestoreSession(): String = AccountCore.restoreSession()
@@ -146,4 +185,3 @@ fun ngomaUpdateProfile(name: String, bio: String): String = AccountCore.updatePr
 
 @JsExport @JsName("ngomaDeleteAccount")
 fun ngomaDeleteAccount() = AccountCore.deleteAccount()
-
